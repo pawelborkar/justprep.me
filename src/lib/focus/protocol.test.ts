@@ -12,7 +12,6 @@ import {
 	formatStopwatch,
 	isTrustedPomodoroOrigin,
 	parsePomodoroEmbedMessage,
-	POMODORO_EMBED_ORIGIN,
 	type PrepinFocusContext
 } from '$lib/focus/protocol';
 import { focusStore } from '$lib/stores/focus.svelte';
@@ -197,44 +196,48 @@ describe('focusStore single-timer conflict flow', () => {
 		await focusStore.resolveConflict('save-and-switch');
 		expect(focusStore.activeContext?.taskId).toBe(ctxA.taskId);
 		expect(focusStore.sessions).toHaveLength(1);
+		expect(focusStore.sessions[0].source).toBe('prepin-local');
 		expect(focusStore.sessions[0].questionKey).toBe('rc-effect');
 		expect(focusStore.sessions[0].durationMs).toBe(120_000);
 	});
 
-	it('pushes live POMODORO_SET_CONFIG via postMessage without resetting bootEmbedUrl', () => {
-		const posted: Array<{ message: unknown; origin: string }> = [];
-		const fakeIframe = {
-			contentWindow: {
-				postMessage(message: unknown, origin: string) {
-					posted.push({ message, origin });
-				}
-			}
-		} as unknown as HTMLIFrameElement;
+	it('advances rounds and break modes cleanly via skipSession and preserves duration clamps', () => {
+		focusStore.rounds = 0;
+		focusStore.switchMode('focus');
+		focusStore.skipSession();
+		expect(focusStore.mode).toBe('shortBreak');
+		expect(focusStore.rounds).toBe(1);
 
-		const bootUrl = focusStore.ensureBootEmbedUrl('dark');
-		focusStore.registerIframe(fakeIframe);
-		focusStore.embedReady = true;
+		focusStore.skipSession();
+		expect(focusStore.mode).toBe('focus');
 
-		focusStore.setAccent('emerald');
-		focusStore.setSurface('glass');
-		focusStore.setEnableSounds(false);
+		// Jump to the 4th focus block -> should transition to longBreak
+		focusStore.rounds = focusStore.longBreakInterval - 1;
+		focusStore.skipSession();
+		expect(focusStore.mode).toBe('longBreak');
 
-		expect(focusStore.bootEmbedUrl).toBe(bootUrl);
-		expect(focusStore.getOrInitBootEmbedUrl('dark')).toBe(bootUrl);
-		expect(posted.length).toBe(3);
-		expect(posted[0].origin).toBe(POMODORO_EMBED_ORIGIN);
-		expect(posted[2].message).toMatchObject({
-			type: 'POMODORO_SET_CONFIG',
-			version: 1,
-			payload: {
-				accent: 'emerald',
-				surface: 'glass',
-				enableSounds: false,
-				hideEmbedButton: true
-			}
-		});
+		focusStore.setDurationMinutes('focus', 200);
+		expect(focusStore.focusMinutes).toBe(90);
+		focusStore.setDurationMinutes('shortBreak', 0);
+		expect(focusStore.shortBreakMinutes).toBe(1);
+	});
 
-		focusStore.embedReady = false;
-		focusStore.registerIframe(null);
+	it('completes session instead of pausing to zero when pause arrives at deadline', async () => {
+		focusStore.sessions = [];
+		focusStore.setDurationMinutes('focus', 25);
+		focusStore.requestFocus(ctxA);
+		expect(focusStore.isActive).toBe(true);
+
+		// Jump past the full duration deadline (25m) without running pending timers
+		// so pauseTimer() itself observes elapsed >= durationMs.
+		vi.setSystemTime(Date.now() + 25 * 60_000 + 500);
+		focusStore.pauseTimer();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect(focusStore.isActive).toBe(false);
+		expect(focusStore.sessions.length).toBeGreaterThanOrEqual(1);
+		expect(focusStore.sessions[0].completed).toBe(true);
+		expect(focusStore.sessions[0].source).toBe('prepin-local');
 	});
 });

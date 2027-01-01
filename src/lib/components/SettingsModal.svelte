@@ -174,9 +174,6 @@
 	<header class="os-dialog-head">
 		<div>
 			<h2 id="settings-modal-title">Appearance &amp; Settings</h2>
-			<p style="margin:2px 0 0; font-size:11.5px; color:var(--cr-secondary, #94a3b8);">
-				Personalize theme, title, backdrop, glass depth &amp; study defaults
-			</p>
 		</div>
 		<button
 			type="button"
@@ -289,9 +286,28 @@
 				</div>
 
 				<div class="settings-presets-wrap">
+					<span class="settings-sub-label">Anime &amp; warm</span>
+					<div class="settings-presets-grid">
+						{#each Object.entries(BG_PRESETS).filter(([, p]) => p.group === 'scene') as [key, preset] (key)}
+							<button
+								type="button"
+								class="settings-preset-swatch settings-preset-swatch--image"
+								class:is-active={!s.bgImage && s.bgPreset === key}
+								title={preset.label}
+								aria-label={preset.label}
+								style={`background: ${preset.previewCss};`}
+								onclick={() => selectPreset(key as BgPresetKey)}
+							>
+								<span class="settings-preset-name">{preset.shortLabel}</span>
+							</button>
+						{/each}
+					</div>
+				</div>
+
+				<div class="settings-presets-wrap">
 					<span class="settings-sub-label">Ambient presets</span>
 					<div class="settings-presets-grid">
-						{#each Object.entries(BG_PRESETS) as [key, preset] (key)}
+						{#each Object.entries(BG_PRESETS).filter(([, p]) => p.group === 'ambient') as [key, preset] (key)}
 							<button
 								type="button"
 								class="settings-preset-swatch"
@@ -301,7 +317,7 @@
 								style={`background: ${preset.previewCss};`}
 								onclick={() => selectPreset(key as BgPresetKey)}
 							>
-								<span class="settings-preset-name">{preset.label.split(' ')[0]}</span>
+								<span class="settings-preset-name">{preset.shortLabel}</span>
 							</button>
 						{/each}
 					</div>

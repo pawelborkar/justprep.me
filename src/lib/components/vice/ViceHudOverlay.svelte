@@ -7,8 +7,8 @@
 	const snap = $derived(viceStore.snapshot);
 	const companion = $derived(viceStore.activeCompanion);
 	const banner = $derived(viceStore.currentBanner);
-	const showHud = $derived(viceStore.hudEnabled);
 	const isViceTheme = $derived(roadmapStore.resolvedTheme === 'vice');
+	const showHud = $derived(isViceTheme && viceStore.hudEnabled);
 	const previewStack = $derived(
 		[
 			viceStore.activeCompanionId,
@@ -50,7 +50,7 @@
 	});
 </script>
 
-{#if banner}
+{#if isViceTheme && banner}
 	<div class="vice-banner-wrap" aria-live="polite" role="status">
 		<div class="vice-banner vice-banner--{banner.tone}">
 			<div class="vice-banner-text">
@@ -278,7 +278,7 @@
 	}
 
 	.vice-banner-kicker {
-		font-family: 'Bebas Neue', sans-serif;
+		font-family: var(--os-font-sans, 'Google Sans Flex', sans-serif);
 		font-size: 0.95rem;
 		letter-spacing: 0.14em;
 		color: #ffb84d;
@@ -286,7 +286,7 @@
 	}
 
 	.vice-banner-title {
-		font-family: 'Bebas Neue', sans-serif;
+		font-family: 'Chakra Petch', sans-serif;
 		font-size: 1.3rem;
 		letter-spacing: 0.05em;
 		color: #ffffff;
@@ -365,7 +365,7 @@
 	}
 
 	.vice-hud-cash {
-		font-family: 'Chakra Petch', monospace;
+		font-family: var(--os-font-sans, 'Google Sans Flex', sans-serif);
 		color: #2ee88a;
 		font-variant-numeric: tabular-nums;
 		font-weight: 700;
@@ -392,7 +392,7 @@
 	}
 
 	.vice-hud-rank {
-		font-family: 'Bebas Neue', sans-serif;
+		font-family: var(--os-font-sans, 'Google Sans Flex', sans-serif);
 		letter-spacing: 0.08em;
 		padding: 0.08rem 0.48rem;
 		border-radius: 999px;
@@ -423,7 +423,7 @@
 	}
 
 	.vice-radar-kicker {
-		font-family: 'Chakra Petch', monospace;
+		font-family: var(--os-font-sans, 'Google Sans Flex', sans-serif);
 		font-size: 0.67rem;
 		font-weight: 700;
 		letter-spacing: 0.08em;

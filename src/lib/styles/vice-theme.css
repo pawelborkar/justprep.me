@@ -5,7 +5,9 @@ html[data-theme='vice'] {
 	color-scheme: dark;
 }
 
-.cr-app[data-theme='vice'] {
+html[data-theme='vice'],
+.cr-app[data-theme='vice'],
+dialog.os-dialog[data-theme='vice'] {
 	--cr-bg: #090614;
 	--cr-surface: rgba(18, 12, 34, 0.8);
 	--cr-sidebar: rgba(13, 8, 26, 0.86);
@@ -32,8 +34,12 @@ html[data-theme='vice'] {
 	--cr-vice-coral: #ff7a59;
 	--cr-vice-gold: #ffb84d;
 	--cr-vice-cyan: #00e5c3;
-	--vice-display: 'Bebas Neue', 'Google Sans Flex', sans-serif;
-	--vice-hud: 'Chakra Petch', 'Google Sans Flex', sans-serif;
+	--vice-display: 'Chakra Petch', 'Google Sans Flex', sans-serif;
+	--vice-hud: 'Google Sans Flex', sans-serif;
+	color-scheme: dark;
+}
+
+.cr-app[data-theme='vice'] {
 
 	position: relative;
 	isolation: isolate;
@@ -47,6 +53,9 @@ html[data-theme='vice'] {
 		),
 		radial-gradient(64rem 30rem at 88% -6%, rgba(255, 61, 154, 0.24), transparent 62%),
 		radial-gradient(54rem 28rem at 12% 102%, rgba(0, 229, 195, 0.18), transparent 62%);
+	background-size: 100% 100%, 100% 100%, 100% 100%;
+	background-position: 0 0, 0 0, 0 0;
+	background-repeat: no-repeat;
 	color-scheme: dark;
 }
 
@@ -78,7 +87,8 @@ html[data-theme='vice'] {
 	-webkit-backdrop-filter: blur(22px) saturate(1.4);
 }
 
-.cr-app[data-theme='vice'] .cr-brand-title {
+.cr-app[data-theme='vice'] .cr-brand-title,
+.cr-app[data-theme='vice'] .cr-toolbar-brand span {
 	font-family: var(--vice-display);
 	font-size: 1.48rem;
 	letter-spacing: 0.08em;
@@ -88,20 +98,103 @@ html[data-theme='vice'] {
 	color: transparent;
 }
 
+.cr-app[data-theme='vice'] .cr-side-foot {
+	background: rgba(9, 6, 20, 0.45);
+	border-top-color: rgba(255, 110, 185, 0.2);
+}
+
+.cr-app[data-theme='vice'] .cr-menu--rail {
+	background: rgba(18, 12, 34, 0.9);
+	border-color: rgba(255, 61, 154, 0.35);
+}
+
 .cr-app[data-theme='vice'] .cr-toolbar {
 	background: linear-gradient(90deg, rgba(16, 10, 32, 0.88), rgba(26, 14, 44, 0.88));
-	border-bottom: 1px solid rgba(255, 61, 154, 0.3);
+	border-color: rgba(255, 61, 154, 0.32);
 	box-shadow:
 		0 10px 30px rgba(4, 2, 14, 0.65),
 		inset 0 -1px 0 rgba(0, 229, 195, 0.16);
+}
+
+.cr-app[data-theme='vice'] .cr-nav-pill-count {
+	background: rgba(255, 61, 154, 0.2);
+	color: #ffb3d9;
+}
+
+.cr-app[data-theme='vice'] .cr-btn--review {
+	border-color: rgba(255, 61, 154, 0.34);
+	background: rgba(255, 61, 154, 0.12);
+}
+
+.cr-app[data-theme='vice'] .cr-btn--review:hover {
+	border-color: rgba(255, 61, 154, 0.58);
+	background: rgba(255, 61, 154, 0.22);
+}
+
+.cr-app[data-theme='vice'] .cr-btn--review .cr-btn-count {
+	background: rgba(255, 61, 154, 0.22);
+	color: #ffb3d9;
+}
+
+.cr-app[data-theme='vice'] a.cr-btn--dashboard[aria-current='page'] {
+	border-color: rgba(255, 61, 154, 0.5);
+	background: rgba(255, 61, 154, 0.18);
+	color: #ffb3d9;
+	box-shadow: inset 0 -2px 0 #ff3d9a, var(--cr-glass-inset);
+}
+
+.cr-app[data-theme='vice'] .cr-btn--cloud {
+	border-color: rgba(255, 61, 154, 0.65);
+	background: linear-gradient(135deg, #ff3d9a, #ff7a59);
+	box-shadow: 0 2px 14px rgba(255, 61, 154, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+.cr-app[data-theme='vice'] .cr-btn--cloud:hover {
+	border-color: rgba(255, 184, 77, 0.72);
+	background: linear-gradient(135deg, #ff5aa8, #ff8c6b);
+	box-shadow: 0 4px 18px rgba(255, 61, 154, 0.54), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.cr-app[data-theme='vice'] .cr-toolbar-avatar--initial {
+	background: linear-gradient(135deg, #ff3d9a, #ff7a59);
+}
+
+.cr-app[data-theme='vice'] .cr-btn--primary,
+dialog[data-theme='vice'] .cr-btn--primary {
+	background: linear-gradient(135deg, #ff3d9a, #ff7a59);
+	box-shadow: 0 4px 16px rgba(255, 61, 154, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+
+.cr-app[data-theme='vice'] .cr-btn--primary:hover,
+dialog[data-theme='vice'] .cr-btn--primary:hover {
+	background: linear-gradient(135deg, #ff5aa8, #ff8c6b);
 }
 
 .cr-app[data-theme='vice'] .cr-glass,
 .cr-app[data-theme='vice'] .cr-stat,
 .cr-app[data-theme='vice'] .cr-habit-strip,
 .cr-app[data-theme='vice'] .cr-heatmap-card,
-.cr-app[data-theme='vice'] .cr-q-card,
-.cr-app[data-theme='vice'] .cr-sec {
+.cr-app[data-theme='vice'] .cr-module,
+.cr-app[data-theme='vice'] .cr-qp-header,
+.cr-app[data-theme='vice'] .cr-qp-card,
+.cr-app[data-theme='vice'] .cr-hub-card,
+.cr-app[data-theme='vice'] .cr-taxonomy-strip,
+.cr-app[data-theme='vice'] .cr-tech-overview,
+.cr-app[data-theme='vice'] .cr-review-banner,
+.cr-app[data-theme='vice'] .cr-dash-card,
+.cr-app[data-theme='vice'] .cr-kpi-card,
+.cr-app[data-theme='vice'] .cr-notes-sidebar,
+.cr-app[data-theme='vice'] .cr-notes-editor-pane,
+.cr-app[data-theme='vice'] .cr-notes-create-bar,
+.cr-app[data-theme='vice'] .cr-goals-panel,
+.cr-app[data-theme='vice'] .cr-timeline-toolbar,
+.cr-app[data-theme='vice'] .cr-dash-table-wrap,
+.cr-app[data-theme='vice'] .cr-pack-dash-card,
+.cr-app[data-theme='vice'] .cr-tax-card,
+.cr-app[data-theme='vice'] .cr-track-card,
+.cr-app[data-theme='vice'] .cr-legal-doc,
+.cr-app[data-theme='vice'] .cr-empty,
+.cr-app[data-theme='vice'] .cr-queue {
 	backdrop-filter: blur(18px) saturate(1.35);
 	-webkit-backdrop-filter: blur(18px) saturate(1.35);
 	border-color: rgba(255, 110, 185, 0.22);
@@ -110,6 +203,7 @@ html[data-theme='vice'] {
 		0 14px 36px rgba(4, 2, 14, 0.56);
 }
 
+.cr-app[data-theme='vice'] .cr-h1,
 .cr-app[data-theme='vice'] .cr-hero h1,
 .cr-app[data-theme='vice'] .cr-page-title {
 	font-family: var(--vice-display);
@@ -122,7 +216,8 @@ html[data-theme='vice'] {
 	filter: drop-shadow(0 3px 12px rgba(255, 61, 154, 0.28));
 }
 
-.cr-app[data-theme='vice'] .cr-stat-number {
+.cr-app[data-theme='vice'] .cr-stat-number,
+.cr-app[data-theme='vice'] .cr-kpi-main {
 	font-family: var(--vice-hud);
 	color: #ffffff;
 	text-shadow: 0 0 18px rgba(0, 229, 195, 0.3);
@@ -134,9 +229,12 @@ html[data-theme='vice'] {
 	box-shadow: 0 0 12px rgba(255, 61, 154, 0.45);
 }
 
-.cr-app[data-theme='vice'] .cr-nav-item[aria-current='page'] {
+.cr-app[data-theme='vice'] a.cr-nav-item[aria-current='page'],
+.cr-app[data-theme='vice'] .cr-nav-item[aria-current='page'],
+.cr-app[data-theme='vice'] .cr-pop-item[aria-current='page'] {
 	background: linear-gradient(90deg, rgba(255, 61, 154, 0.24), rgba(0, 229, 195, 0.1));
 	border-color: rgba(255, 61, 154, 0.45);
+	color: #ffffff;
 	box-shadow: inset 3px 0 0 #ff3d9a;
 }
 
@@ -147,12 +245,39 @@ html[data-theme='vice'] {
 	box-shadow: 0 0 16px rgba(255, 61, 154, 0.45);
 }
 
-.cr-app[data-theme='vice'] .cr-toolbar-popover[popover] {
+.cr-app[data-theme='vice'] .cr-toolbar-popover[popover],
+.cr-app[data-theme='vice'] .cr-hm-tooltip {
 	background: linear-gradient(180deg, rgba(20, 12, 38, 0.96), rgba(13, 8, 26, 0.98));
 	border-color: rgba(255, 61, 154, 0.42);
 	box-shadow:
 		0 20px 50px rgba(4, 2, 14, 0.8),
 		0 0 28px rgba(255, 61, 154, 0.18);
+}
+
+@media (max-width: 768px) {
+	.cr-app[data-theme='vice'] .cr-sidebar {
+		background: transparent;
+		border-right: 0;
+		box-shadow: none;
+		backdrop-filter: none;
+		-webkit-backdrop-filter: none;
+	}
+
+	.cr-app[data-theme='vice'] .cr-drawer-sheet {
+		background: linear-gradient(180deg, rgba(16, 10, 32, 0.97), rgba(10, 6, 22, 0.99));
+		border-right-color: rgba(255, 61, 154, 0.35);
+		box-shadow: 20px 0 48px rgba(4, 2, 14, 0.78);
+	}
+}
+
+@media (prefers-reduced-transparency: reduce) {
+	.cr-app[data-theme='vice'] {
+		--cr-surface: #120c22;
+		--cr-sidebar: #0d081a;
+		--cr-header: #0e091c;
+		--cr-elevated: #1f1438;
+		--cr-input: #0a0716;
+	}
 }
 
 /* Native dialogs in Vice theme */
@@ -167,6 +292,11 @@ dialog.os-dialog[data-theme='vice'] {
 }
 
 dialog.os-dialog.os-apple-sheet[data-theme='vice'] {
+	border-color: rgba(255, 61, 154, 0.4);
+	background: linear-gradient(180deg, rgba(23, 16, 44, 0.96), rgba(15, 10, 32, 0.98));
+	box-shadow:
+		0 28px 80px rgba(3, 1, 12, 0.85),
+		0 0 40px rgba(255, 61, 154, 0.2);
 	--ap-surface: rgba(18, 12, 34, 0.94);
 	--ap-surface-card: rgba(34, 22, 62, 0.78);
 	--ap-surface-row-hover: rgba(255, 61, 154, 0.1);
@@ -192,7 +322,13 @@ dialog.os-dialog.os-apple-sheet[data-theme='vice'] {
 	--ap-feedback-bg: rgba(0, 229, 195, 0.16);
 	--ap-feedback-border: rgba(0, 229, 195, 0.42);
 	--ap-feedback-ink: #9effef;
+	--ap-accent: #ff3d9a;
+	--ap-accent-hover: #ff5cae;
 	color-scheme: dark;
+}
+
+dialog.os-dialog.os-apple-sheet[data-theme='vice'][open]:where(:not([data-closing]))::backdrop {
+	background-color: rgba(8, 4, 18, 0.65);
 }
 
 /* Workbench GTA VI Ocean Drive Banner + 8-Avatar Lineup */
@@ -224,7 +360,7 @@ dialog.os-dialog.os-apple-sheet[data-theme='vice'] {
 }
 
 .vice-wb-kicker {
-	font-family: 'Chakra Petch', monospace;
+	font-family: var(--os-font-sans, 'Google Sans Flex', sans-serif);
 	font-size: 0.7rem;
 	font-weight: 700;
 	letter-spacing: 0.12em;
@@ -241,7 +377,7 @@ dialog.os-dialog.os-apple-sheet[data-theme='vice'] {
 
 .vice-wb-title {
 	margin: 0;
-	font-family: 'Bebas Neue', sans-serif;
+	font-family: 'Chakra Petch', sans-serif;
 	font-size: 1.75rem;
 	letter-spacing: 0.06em;
 	line-height: 1;
@@ -252,7 +388,7 @@ dialog.os-dialog.os-apple-sheet[data-theme='vice'] {
 }
 
 .vice-wb-cash {
-	font-family: 'Chakra Petch', monospace;
+	font-family: var(--os-font-sans, 'Google Sans Flex', sans-serif);
 	font-size: 1.08rem;
 	font-weight: 700;
 	color: #2ee88a;

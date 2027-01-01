@@ -10,8 +10,10 @@ import {
 	applyCardReview,
 	computeReviewStats,
 	createNewSrsCard,
+	createSolvedSrsCard,
 	isCardDue,
 	sortDueCards,
+	State,
 	type CardSeedInput,
 	type Grade
 } from '$lib/srs/fsrs';
@@ -132,7 +134,7 @@ class StudyStore {
 		title?: string;
 		markdown: string;
 		tags?: string[];
-		confidence?: 1 | 2 | 3;
+		confidence?: 1 | 2 | 3 | null;
 	}): Promise<void> {
 		await this.ensureLoaded();
 		const now = Date.now();
@@ -169,7 +171,8 @@ class StudyStore {
 			title: params.title ?? prev?.title,
 			markdown: trimmed,
 			tags: params.tags ?? prev?.tags ?? [],
-			confidence: params.confidence ?? prev?.confidence,
+			confidence:
+				params.confidence === null ? undefined : (params.confidence ?? prev?.confidence),
 			createdAt: prev?.createdAt ?? now,
 			updatedAt: now
 		};
@@ -225,6 +228,62 @@ class StudyStore {
 		markCardChanged(input.key);
 		this.notifyMutation();
 		return record;
+	}
+
+	/**
+	 * Enrolls (or upgrades an unreviewed New card) using day-level FSRS spaced-repetition
+	 * scheduling from the date the problem was solved.
+	 */
+	async enrollSolvedCard(input: CardSeedInput, solvedAt = new Date()): Promise<SrsCardRecord> {
+		await this.ensureLoaded();
+		const existing = this.cardsByKey.get(input.key);
+		if (existing && (existing.card.state !== State.New || existing.card.reps > 0)) {
+			return existing;
+		}
+
+		const record = createSolvedSrsCard(input, solvedAt);
+		const next = new Map(this.cardsByKey);
+		next.set(input.key, record);
+		this.cardsByKey = next;
+
+		const db = getStudyDB();
+		if (db) await db.cards.put(record);
+		markCardChanged(input.key);
+		this.notifyMutation();
+		return record;
+	}
+
+	async enrollSolvedBatch(
+		entries: Array<{ seed: CardSeedInput; solvedAt: Date }>
+	): Promise<number> {
+		await this.ensureLoaded();
+		const toPut: SrsCardRecord[] = [];
+		for (const { seed, solvedAt } of entries) {
+			const existing = this.cardsByKey.get(seed.key);
+			if (existing && (existing.card.state !== State.New || existing.card.reps > 0)) {
+				continue;
+			}
+			toPut.push(createSolvedSrsCard(seed, solvedAt));
+		}
+		if (!toPut.length) return 0;
+
+		const next = new Map(this.cardsByKey);
+		for (const r of toPut) next.set(r.key, r);
+		this.cardsByKey = next;
+
+		const db = getStudyDB();
+		if (db) await db.cards.bulkPut(toPut);
+		for (const r of toPut) markCardChanged(r.key);
+		this.notifyMutation();
+		return toPut.length;
+	}
+
+	/** Removes an auto-enrolled card if it has zero ReviewDialog revlogs (e.g., accidental solve toggle). */
+	async removeIfUnreviewed(key: string): Promise<void> {
+		await this.ensureLoaded();
+		if (!this.cardsByKey.has(key)) return;
+		if (this.revlogs.some((r) => r.key === key)) return;
+		await this.removeCard(key);
 	}
 
 	async removeCard(key: string): Promise<void> {

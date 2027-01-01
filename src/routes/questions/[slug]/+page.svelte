@@ -1,8 +1,6 @@
 <script lang="ts">
 	import { trackEvent } from '$lib/analytics/posthog';
 	import AppShell from '$lib/components/AppShell.svelte';
-	import EnrollButton from '$lib/components/EnrollButton.svelte';
-	import ItemStopwatch from '$lib/components/ItemStopwatch.svelte';
 	import NoteEditor from '$lib/components/NoteEditor.svelte';
 	import SeoHead from '$lib/components/SeoHead.svelte';
 	import { questionToCardSeed } from '$lib/data/interviewQuestions';
@@ -24,7 +22,6 @@
 	import { formatFocusDuration, trackGroupForCategory } from '$lib/focus/protocol';
 	import { focusStore } from '$lib/stores/focus.svelte';
 	import { roadmapStore } from '$lib/stores/roadmap.svelte';
-	import { stopwatchStore } from '$lib/stores/stopwatch.svelte';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -33,7 +30,7 @@
 	const item = $derived(entry.item);
 	const primaryCategory = $derived(entry.primaryCategory);
 	const completed = $derived(roadmapStore.isChecked(item));
-	const qFocusMs = $derived(stopwatchStore.getTotalMs(item.pKey));
+	const qFocusMs = $derived(focusStore.getQuestionFocusMs(item.pKey));
 	const qTaskId = $derived(`${item.pKey}:solve`);
 	const qFocusing = $derived(focusStore.isContextActive(qTaskId));
 
@@ -96,7 +93,7 @@
 		</nav>
 	{/snippet}
 
-	{#snippet children({ openReviewDialog, openNotesDrawer })}
+	{#snippet children({ openNotesDrawer })}
 		<article class="cr-question-page">
 			<header class="cr-qp-header cr-glass">
 				<div class="cr-qp-badges">
@@ -109,7 +106,7 @@
 					{/if}
 					<span class={`cr-tag ${diffClass(item.difficulty)}`}>{item.difficulty}</span>
 					{#if qFocusMs > 0}
-						<span class="cr-tag cr-tag--focus" title="Total time spent on this question">
+						<span class="cr-tag cr-tag--focus" title="Focus time spent on this question">
 							⏱ {formatFocusDuration(qFocusMs)}
 						</span>
 					{/if}
@@ -137,23 +134,6 @@
 						/>
 						<span>{completed ? 'Completed ✓' : 'Mark completed'}</span>
 					</label>
-
-					<EnrollButton
-						seed={questionToCardSeed(item)}
-						compact={false}
-						onOpenReview={(k) => openReviewDialog('review', k)}
-						onToggled={(added) =>
-							roadmapStore.showToast(
-								added ? 'Added to Daily Review' : 'Removed from Daily Review'
-							)}
-					/>
-
-					<ItemStopwatch
-						pKey={item.pKey}
-						title={item.title}
-						category={primaryCategory.category}
-						variant="button"
-					/>
 
 					<button
 						type="button"

@@ -5,16 +5,16 @@
 	import type { NoteDrawerTarget } from '$lib/components/NotesDrawer.svelte';
 	import {
 		allQuestions,
-		buildStarterDeckCandidates
+		buildStarterDeckCandidates,
+		itemByProgressKey,
+		questionToCardSeed
 	} from '$lib/data/interviewQuestions';
 	import type { Track } from '$lib/data/types';
 	import { DATA_STRUCTURE_ENTRIES, PATTERN_ENTRIES } from '$lib/seo/catalog';
-	import { formatFocusDuration } from '$lib/focus/protocol';
-	import { gamificationStore } from '$lib/stores/gamification.svelte';
+	import { appearanceStore } from '$lib/stores/appearance.svelte';
 	import { focusStore } from '$lib/stores/focus.svelte';
 	import { notionStore } from '$lib/stores/notion.svelte';
 	import { roadmapStore, uniqueAllQuestions } from '$lib/stores/roadmap.svelte';
-	import { stopwatchStore } from '$lib/stores/stopwatch.svelte';
 	import { studyStore } from '$lib/stores/study.svelte';
 	import { syncStore } from '$lib/stores/sync.svelte';
 	import { viceStore } from '$lib/stores/vice.svelte';
@@ -32,8 +32,8 @@
 						cardKey?: string | null
 					) => void;
 					openSyncDialog: () => void;
-					openAccountabilityDialog: (tab?: 'contract' | 'peers') => void;
 					openNotesDrawer: (target: NoteDrawerTarget) => void;
+					openSettingsModal: () => void;
 					activeNoteKey: string | null;
 					rootEl: HTMLElement | undefined;
 					scrollEl: HTMLElement | undefined;
@@ -74,13 +74,12 @@
 	let exportOpen = $state(false);
 	let exportMounted = $state(false);
 
-	let accountabilityOpen = $state(false);
-	let accountabilityMounted = $state(false);
-	let accountabilityTab = $state<'contract' | 'peers'>('contract');
-
 	let notesDrawerOpen = $state(false);
 	let notesDrawerMounted = $state(false);
 	let notesDrawerTarget = $state<NoteDrawerTarget | null>(null);
+
+	let settingsOpen = $state(false);
+	let settingsMounted = $state(false);
 
 	let avatarFailed = $state(false);
 	$effect(() => {
@@ -158,17 +157,6 @@
 		});
 	}
 
-	export function openAccountabilityDialog(tab: 'contract' | 'peers' = 'contract') {
-		accountabilityMounted = true;
-		accountabilityTab = tab;
-		accountabilityOpen = true;
-		trackEvent('accountability_dialog_opened', {
-			initial_tab: tab,
-			shields: gamificationStore.ledger.shields,
-			streak_days: gamificationStore.ledger.effectiveStreakDays
-		});
-	}
-
 	export function openNotesDrawer(target: NoteDrawerTarget) {
 		if (notesDrawerOpen && notesDrawerTarget?.noteKey === target.noteKey) {
 			notesDrawerOpen = false;
@@ -185,13 +173,18 @@
 		});
 	}
 
+	export function openSettingsModal() {
+		settingsMounted = true;
+		settingsOpen = true;
+	}
+
 	function handleExportClick() {
 		if (isMobile && drawerActive) finalizeDrawerClose(false);
 		openExportDialog();
 	}
 
 	function isDsaCategory(cat: string) {
-		return cat === 'dsa' || cat === 'blind75' || cat === 'neetcode150';
+		return cat === 'all-dsa' || cat === 'dsa' || cat === 'blind75' || cat === 'neetcode150';
 	}
 
 	function listStats(cat: string, targetTrack: Track = 'short') {
@@ -203,10 +196,25 @@
 	const pct = (done: number, total: number) => (total ? Math.round((done / total) * 100) : 0);
 	const overviewPct = $derived(pct(roadmapStore.sidebarDone, uniqueAllQuestions.length));
 
+	const uniqueDsaItems = (() => {
+		const seen = new Set<string>();
+		const res: typeof allQuestions = [];
+		for (const item of allQuestions) {
+			if (item.track !== 'short' || !isDsaCategory(item.category) || seen.has(item.pKey)) continue;
+			seen.add(item.pKey);
+			res.push(item);
+		}
+		return res;
+	})();
+
 	const shortFrontendCount = allQuestions.filter(
 		(i) => i.track === 'short' && !isDsaCategory(i.category)
 	).length;
 	const navCounts = $derived({
+		allDsa: {
+			done: uniqueDsaItems.filter((i) => roadmapStore.isChecked(i)).length,
+			total: uniqueDsaItems.length
+		},
 		python: listStats('python', 'long'),
 		database: listStats('database', 'long'),
 		ai: listStats('ai', 'long'),
@@ -233,9 +241,41 @@
 
 	onMount(() => {
 		roadmapStore.init();
-		gamificationStore.init();
+		appearanceStore.init();
 		void studyStore.ensureLoaded().then(async () => {
 			await studyStore.seedStarterDeck(starterCandidates, 10);
+			try {
+				const BACKFILL_KEY = 'prepin-solved-srs-backfill-v2';
+				if (!window.localStorage.getItem(BACKFILL_KEY)) {
+					const solvedDateByKey = new Map<string, string>();
+					for (const [dateStr, keys] of Object.entries(roadmapStore.activity)) {
+						if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || !Array.isArray(keys)) continue;
+						for (const k of keys) {
+							const prev = solvedDateByKey.get(k);
+							if (!prev || dateStr > prev) solvedDateByKey.set(k, dateStr);
+						}
+					}
+					const entries = Object.keys(roadmapStore.checks)
+						.map((k) => {
+							const q = itemByProgressKey.get(k);
+							if (!q) return null;
+							const dateStr = solvedDateByKey.get(k);
+							let solvedAt = new Date();
+							if (dateStr) {
+								const [y, m, d] = dateStr.split('-').map(Number);
+								solvedAt = new Date(y, m - 1, d, 12, 0, 0);
+							}
+							return { seed: questionToCardSeed(q), solvedAt };
+						})
+						.filter((e): e is NonNullable<typeof e> => Boolean(e));
+					if (entries.length > 0) {
+						await studyStore.enrollSolvedBatch(entries);
+					}
+					window.localStorage.setItem(BACKFILL_KEY, '1');
+				}
+			} catch {
+				// Ignore storage errors during backfill
+			}
 		});
 
 		const mqMob = window.matchMedia?.('(max-width: 768px)');
@@ -385,27 +425,6 @@
 	}
 </script>
 
-{#snippet navTrailing(targetTrack: Track, cat: string, countText?: string)}
-	{@const timeMs = stopwatchStore.getCategoryTotalMs(targetTrack, cat)}
-	{@const running = stopwatchStore.hasRunningInCategory(targetTrack, cat)}
-	{#if timeMs > 0 || running || countText}
-		<span class="cr-trailing-group">
-			{#if timeMs > 0 || running}
-				<span
-					class="cr-trailing cr-trailing--time"
-					class:is-running={running}
-					title="Time spent in this category"
-				>
-					{formatFocusDuration(timeMs)}
-				</span>
-			{/if}
-			{#if countText}
-				<span class="cr-trailing">{countText}</span>
-			{/if}
-		</span>
-	{/if}
-{/snippet}
-
 <div
 	class="cr-app"
 	id="cr-app"
@@ -416,6 +435,13 @@
 	data-drawer-active={String(isMobile && drawerActive)}
 	data-sidebar-collapsed={String(!isMobile && roadmapStore.desktopSidebarCollapsed)}
 >
+	<div
+		class="bg-image-layer"
+		aria-hidden="true"
+		style={`background-image: ${appearanceStore.effectiveBackgroundImage};`}
+	></div>
+	<div class="bg-dim-layer" aria-hidden="true"></div>
+	<div class="bg-grid-layer" aria-hidden="true"></div>
 	<a class="cr-skip-link" href="#cr-title">Skip to main content</a>
 	<svg class="cr-svg-defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"
 		><defs>
@@ -514,6 +540,14 @@
 			<symbol id="cr-i-more" viewBox="0 0 24 24"
 				><circle cx="5" cy="12" r="1.25" /><circle cx="12" cy="12" r="1.25" /><circle cx="19" cy="12" r="1.25" /></symbol
 			>
+			<symbol id="cr-i-shield" viewBox="0 0 24 24"
+				><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" /></symbol
+			>
+			<symbol id="cr-i-settings" viewBox="0 0 24 24"
+				><circle cx="12" cy="12" r="3" /><path
+					d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"
+				/></symbol
+			>
 		</defs></svg>
 
 	<div class="cr-drawer-backdrop" aria-hidden="true"></div>
@@ -583,83 +617,17 @@
 						</a>
 					</nav>
 
-					<div class="cr-nav-label">Frontend</div>
-					<nav class="cr-nav" aria-label="Frontend interview categories">
+					<div class="cr-nav-label">DSA</div>
+					<nav class="cr-nav" aria-label="DSA problem lists">
 						<a
 							href="/"
 							class="cr-nav-item"
 							aria-current={activePath === '/' ? 'page' : undefined}
 							onclick={handleNavClick}
 						>
-							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-grid" /></svg> All frontend
-							{@render navTrailing('short', 'all', String(shortFrontendCount))}
+							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-grid" /></svg> All DSA
+							<span class="cr-trailing">{navCounts.allDsa.done}/{navCounts.allDsa.total}</span>
 						</a>
-						<a
-							href="/javascript"
-							class="cr-nav-item"
-							aria-current={activePath === '/javascript' ? 'page' : undefined}
-							onclick={handleNavClick}
-						>
-							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-code" /></svg> JavaScript
-							{@render navTrailing('short', 'javascript')}
-						</a>
-						<a
-							href="/react"
-							class="cr-nav-item"
-							aria-current={activePath === '/react' ? 'page' : undefined}
-							onclick={handleNavClick}
-						>
-							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-layers" /></svg> React
-							{@render navTrailing('short', 'react')}
-						</a>
-						<a
-							href="/machine-coding"
-							class="cr-nav-item"
-							aria-current={activePath === '/machine-coding' ? 'page' : undefined}
-							onclick={handleNavClick}
-						>
-							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-terminal" /></svg> Machine coding
-							{@render navTrailing('short', 'machine')}
-						</a>
-					</nav>
-
-					<div class="cr-nav-label">Backend (80/20 Long-Term)</div>
-					<nav class="cr-nav" aria-label="Backend interview categories">
-						<a
-							href="/python"
-							class="cr-nav-item"
-							aria-current={activePath === '/python' ? 'page' : undefined}
-							onclick={handleNavClick}
-						>
-							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-code" /></svg> Python &amp; FastAPI
-							{@render navTrailing('long', 'python', `${navCounts.python.done}/${navCounts.python.total}`)}
-						</a>
-						<a
-							href="/postgresql-redis"
-							class="cr-nav-item"
-							aria-current={activePath === '/postgresql-redis' ? 'page' : undefined}
-							onclick={handleNavClick}
-						>
-							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-grid" /></svg> PostgreSQL &amp; Redis
-							{@render navTrailing('long', 'database', `${navCounts.database.done}/${navCounts.database.total}`)}
-						</a>
-					</nav>
-
-					<div class="cr-nav-label">AI</div>
-					<nav class="cr-nav" aria-label="AI interview categories">
-						<a
-							href="/applied-ai"
-							class="cr-nav-item"
-							aria-current={activePath === '/applied-ai' ? 'page' : undefined}
-							onclick={handleNavClick}
-						>
-							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-activity" /></svg> Applied AI &amp; RAG
-							{@render navTrailing('long', 'ai', `${navCounts.ai.done}/${navCounts.ai.total}`)}
-						</a>
-					</nav>
-
-					<div class="cr-nav-label">DSA</div>
-					<nav class="cr-nav" aria-label="DSA problem lists">
 						<a
 							href="/blind-75"
 							class="cr-nav-item"
@@ -667,7 +635,7 @@
 							onclick={handleNavClick}
 						>
 							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-target" /></svg> Blind 75
-							{@render navTrailing('short', 'blind75', `${navCounts.blind75.done}/${navCounts.blind75.total}`)}
+							<span class="cr-trailing">{navCounts.blind75.done}/{navCounts.blind75.total}</span>
 						</a>
 						<a
 							href="/neetcode-150"
@@ -676,7 +644,9 @@
 							onclick={handleNavClick}
 						>
 							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-layers" /></svg> NeetCode 150
-							{@render navTrailing('short', 'neetcode150', `${navCounts.neetcode150.done}/${navCounts.neetcode150.total}`)}
+							<span class="cr-trailing"
+								>{navCounts.neetcode150.done}/{navCounts.neetcode150.total}</span
+							>
 						</a>
 						<a
 							href="/dsa"
@@ -685,7 +655,7 @@
 							onclick={handleNavClick}
 						>
 							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-book" /></svg> MeetAPro FG 300
-							{@render navTrailing('short', 'dsa', `${navCounts.dsa.done}/${navCounts.dsa.total}`)}
+							<span class="cr-trailing">{navCounts.dsa.done}/{navCounts.dsa.total}</span>
 						</a>
 						<a
 							href="/patterns"
@@ -707,6 +677,78 @@
 						</a>
 					</nav>
 
+					<div class="cr-nav-label">Frontend</div>
+					<nav class="cr-nav" aria-label="Frontend interview categories">
+						<a
+							href="/frontend"
+							class="cr-nav-item"
+							aria-current={activePath === '/frontend' ? 'page' : undefined}
+							onclick={handleNavClick}
+						>
+							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-grid" /></svg> All frontend
+							<span class="cr-trailing">{shortFrontendCount}</span>
+						</a>
+						<a
+							href="/javascript"
+							class="cr-nav-item"
+							aria-current={activePath === '/javascript' ? 'page' : undefined}
+							onclick={handleNavClick}
+						>
+							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-code" /></svg> JavaScript
+						</a>
+						<a
+							href="/react"
+							class="cr-nav-item"
+							aria-current={activePath === '/react' ? 'page' : undefined}
+							onclick={handleNavClick}
+						>
+							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-layers" /></svg> React
+						</a>
+						<a
+							href="/machine-coding"
+							class="cr-nav-item"
+							aria-current={activePath === '/machine-coding' ? 'page' : undefined}
+							onclick={handleNavClick}
+						>
+							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-terminal" /></svg> Machine coding
+						</a>
+					</nav>
+
+					<div class="cr-nav-label">Backend (80/20 Long-Term)</div>
+					<nav class="cr-nav" aria-label="Backend interview categories">
+						<a
+							href="/python"
+							class="cr-nav-item"
+							aria-current={activePath === '/python' ? 'page' : undefined}
+							onclick={handleNavClick}
+						>
+							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-code" /></svg> Python &amp; FastAPI
+							<span class="cr-trailing">{navCounts.python.done}/{navCounts.python.total}</span>
+						</a>
+						<a
+							href="/postgresql-redis"
+							class="cr-nav-item"
+							aria-current={activePath === '/postgresql-redis' ? 'page' : undefined}
+							onclick={handleNavClick}
+						>
+							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-grid" /></svg> PostgreSQL &amp; Redis
+							<span class="cr-trailing">{navCounts.database.done}/{navCounts.database.total}</span>
+						</a>
+					</nav>
+
+					<div class="cr-nav-label">AI</div>
+					<nav class="cr-nav" aria-label="AI interview categories">
+						<a
+							href="/applied-ai"
+							class="cr-nav-item"
+							aria-current={activePath === '/applied-ai' ? 'page' : undefined}
+							onclick={handleNavClick}
+						>
+							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-activity" /></svg> Applied AI &amp; RAG
+							<span class="cr-trailing">{navCounts.ai.done}/{navCounts.ai.total}</span>
+						</a>
+					</nav>
+
 					<div class="cr-nav-label">System Design &amp; Index</div>
 					<nav class="cr-nav" aria-label="System design and directory">
 						<a
@@ -716,7 +758,7 @@
 							onclick={handleNavClick}
 						>
 							<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-layers" /></svg> Architecture &amp; scale
-							{@render navTrailing('long', 'systems', `${navCounts.systems.done}/${navCounts.systems.total}`)}
+							<span class="cr-trailing">{navCounts.systems.done}/{navCounts.systems.total}</span>
 						</a>
 						<a
 							href="/questions"
@@ -730,30 +772,20 @@
 					</nav>
 
 					<div class="cr-side-foot">
-						<button
-							type="button"
-							class="cr-nav-item cr-side-export"
-							onclick={() => {
-								if (isMobile && drawerActive) closeMobileSidebar(false, true);
-								viceStore.openHub('heist');
-							}}
-						>
-							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-vice" /></svg>
-							<span>Vice Crew &amp; Heists</span>
-							<span class="cr-trailing">★{viceStore.snapshot.heatStars}</span>
-						</button>
-						<button
-							type="button"
-							class="cr-nav-item cr-side-export"
-							onclick={() => {
-								if (isMobile && drawerActive) closeMobileSidebar(false, true);
-								openAccountabilityDialog('contract');
-							}}
-						>
-							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-target" /></svg>
-							<span>Contract &amp; Pacts</span>
-							<span class="cr-trailing">{gamificationStore.ledger.shields}/{gamificationStore.ledger.maxShields} 🛡</span>
-						</button>
+						{#if roadmapStore.resolvedTheme === 'vice'}
+							<button
+								type="button"
+								class="cr-nav-item cr-side-export"
+								onclick={() => {
+									if (isMobile && drawerActive) closeMobileSidebar(false, true);
+									viceStore.openHub('heist');
+								}}
+							>
+								<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-vice" /></svg>
+								<span>Vice Crew &amp; Heists</span>
+								<span class="cr-trailing">★{viceStore.snapshot.heatStars}</span>
+							</button>
+						{/if}
 						<button
 							type="button"
 							class="cr-nav-item cr-side-export"
@@ -761,6 +793,17 @@
 						>
 							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-export" /></svg>
 							<span>Export &amp; Restore</span>
+						</button>
+						<button
+							type="button"
+							class="cr-nav-item cr-side-export"
+							onclick={() => {
+								if (isMobile && drawerActive) closeMobileSidebar(false, true);
+								openSettingsModal();
+							}}
+						>
+							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-settings" /></svg>
+							<span>Appearance &amp; Settings</span>
 						</button>
 					</div>
 				</div>
@@ -869,18 +912,20 @@
 			</nav>
 
 			<div class="cr-toolbar-right">
-				<button
-					type="button"
-					class="cr-btn cr-btn--sm"
-					aria-haspopup="dialog"
-					aria-expanded={viceStore.hubOpen}
-					onclick={() => viceStore.toggleHub('heist')}
-					title="Vice City Command Hub"
-					aria-label="Vice City Command Hub"
-				>
-					<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-vice" /></svg>
-					<span class="cr-btn-label">Vice</span>
-				</button>
+				{#if roadmapStore.resolvedTheme === 'vice'}
+					<button
+						type="button"
+						class="cr-btn cr-btn--sm"
+						aria-haspopup="dialog"
+						aria-expanded={viceStore.hubOpen}
+						onclick={() => viceStore.toggleHub('heist')}
+						title="Vice City Command Hub"
+						aria-label="Vice City Command Hub"
+					>
+						<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-vice" /></svg>
+						<span class="cr-btn-label">Vice</span>
+					</button>
+				{/if}
 				<button
 					bind:this={moreBtnEl}
 					type="button"
@@ -954,18 +999,6 @@
 							class="cr-pop-item"
 							onclick={() => {
 								closeMoreMenu();
-								openAccountabilityDialog('contract');
-							}}
-						>
-							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-target" /></svg>
-							<span>Contract &amp; Pacts</span>
-							<span class="cr-pop-meta">{gamificationStore.ledger.shields}/{gamificationStore.ledger.maxShields}</span>
-						</button>
-						<button
-							type="button"
-							class="cr-pop-item"
-							onclick={() => {
-								closeMoreMenu();
 								openExportDialog();
 							}}
 						>
@@ -975,37 +1008,31 @@
 					</div>
 
 					<div class="cr-pop-sep"></div>
-					<div class="cr-pop-head">Theme</div>
-					<div class="cr-pop-theme" role="group" aria-label="Theme">
+					<div class="cr-pop-head">Settings</div>
+					<div class="cr-pop-list">
 						<button
 							type="button"
-							class="cr-pop-theme-btn"
-							aria-pressed={roadmapStore.themePreference === 'light'}
-							onclick={() => roadmapStore.setTheme('light')}
+							class="cr-pop-item"
+							onclick={() => {
+								closeMoreMenu();
+								openSettingsModal();
+							}}
 						>
-							<svg class="cr-ico cr-ico--xs" aria-hidden="true"><use href="#cr-i-sun" /></svg>
-							<span>Light</span>
-						</button>
-						<button
-							type="button"
-							class="cr-pop-theme-btn"
-							aria-pressed={roadmapStore.themePreference === 'dark'}
-							onclick={() => roadmapStore.setTheme('dark')}
-						>
-							<svg class="cr-ico cr-ico--xs" aria-hidden="true"><use href="#cr-i-moon" /></svg>
-							<span>Dark</span>
-						</button>
-						<button
-							type="button"
-							class="cr-pop-theme-btn"
-							aria-pressed={roadmapStore.themePreference === 'system'}
-							onclick={() => roadmapStore.setTheme('system')}
-						>
-							<svg class="cr-ico cr-ico--xs" aria-hidden="true"><use href="#cr-i-monitor" /></svg>
-							<span>System</span>
+							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-settings" /></svg>
+							<span>Appearance &amp; Settings</span>
 						</button>
 					</div>
 				</div>
+				<button
+					type="button"
+					class="cr-btn cr-btn--sm"
+					onclick={openSettingsModal}
+					title="Appearance & Settings"
+					aria-label="Appearance and Settings"
+				>
+					<svg class="cr-ico cr-ico--sm wb-settings-ico" aria-hidden="true"><use href="#cr-i-settings" /></svg>
+					<span class="cr-btn-label">Settings</span>
+				</button>
 				<button
 					type="button"
 					class={syncStore.user
@@ -1077,8 +1104,8 @@
 				{@render children({
 					openReviewDialog,
 					openSyncDialog,
-					openAccountabilityDialog,
 					openNotesDrawer,
+					openSettingsModal,
 					activeNoteKey: notesDrawerOpen ? (notesDrawerTarget?.noteKey ?? null) : null,
 					rootEl,
 					scrollEl
@@ -1095,14 +1122,16 @@
 							Applied AI RAG pipelines &amp; evaluations, and distributed system design.
 						</p>
 						<nav class="cr-tech-tags" aria-label="Interview topic hubs">
+							<a class="cr-tag cr-tag--link" href="/">All DSA</a>
+							<a class="cr-tag cr-tag--link" href="/blind-75">Blind 75</a>
+							<a class="cr-tag cr-tag--link" href="/neetcode-150">NeetCode 150</a>
+							<a class="cr-tag cr-tag--link" href="/dsa">DSA · MeetAPro FG 300</a>
+							<a class="cr-tag cr-tag--link" href="/patterns">DSA Patterns</a>
+							<a class="cr-tag cr-tag--link" href="/data-structures">Data Structures</a>
+							<a class="cr-tag cr-tag--link" href="/frontend">All Frontend</a>
 							<a class="cr-tag cr-tag--link" href="/javascript">JavaScript &amp; Event Loop</a>
 							<a class="cr-tag cr-tag--link" href="/react">React Hooks &amp; Reconciliation</a>
 							<a class="cr-tag cr-tag--link" href="/machine-coding">Machine Coding UI LLD</a>
-							<a class="cr-tag cr-tag--link" href="/dsa">DSA · MeetAPro FG 300</a>
-							<a class="cr-tag cr-tag--link" href="/blind-75">Blind 75</a>
-							<a class="cr-tag cr-tag--link" href="/neetcode-150">NeetCode 150</a>
-							<a class="cr-tag cr-tag--link" href="/patterns">DSA Patterns</a>
-							<a class="cr-tag cr-tag--link" href="/data-structures">Data Structures</a>
 							<a class="cr-tag cr-tag--link" href="/python">Python &amp; FastAPI</a>
 							<a class="cr-tag cr-tag--link" href="/postgresql-redis">PostgreSQL &amp; Redis</a>
 							<a class="cr-tag cr-tag--link" href="/applied-ai">Applied AI, LLMs &amp; RAG</a>
@@ -1146,8 +1175,9 @@
 
 	{@render overlay?.()}
 
-	<div class="cr-toast" data-visible={roadmapStore.toastVisible} role="status" aria-live="polite">
-		{roadmapStore.toastMsg}
+	<div class="cr-toast glass-elevated" data-visible={roadmapStore.toastVisible} role="status" aria-live="polite" style="display:flex; align-items:center; gap:8px;">
+		<span class="eq-dot eq-dot--emerald" aria-hidden="true"></span>
+		<span>{roadmapStore.toastMsg}</span>
 	</div>
 </div>
 
@@ -1206,13 +1236,12 @@
 	{/await}
 {/if}
 
-{#if accountabilityMounted}
-	{#await import('$lib/components/AccountabilityDialog.svelte') then { default: AccountabilityDialog }}
-		<AccountabilityDialog
-			open={accountabilityOpen}
-			onClose={() => (accountabilityOpen = false)}
-			initialTab={accountabilityTab}
-			onOpenSync={openSyncDialog}
+{#if settingsMounted}
+	{#await import('$lib/components/SettingsModal.svelte') then { default: SettingsModal }}
+		<SettingsModal
+			open={settingsOpen}
+			onClose={() => (settingsOpen = false)}
+			onOpenExport={openExportDialog}
 		/>
 	{/await}
 {/if}

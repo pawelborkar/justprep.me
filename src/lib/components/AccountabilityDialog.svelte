@@ -329,7 +329,14 @@
 				<label class="os-acc-field">
 					<span>Daily review floor (Minimum Viable Prep)</span>
 					<div class="os-acc-stepper">
-						<input type="range" min="1" max="30" bind:value={dailyReviewFloor} />
+						<input
+							type="range"
+							min="1"
+							max="30"
+							class="glass-slider"
+							style={`--slider-pct:${(((dailyReviewFloor - 1) / 29) * 100).toFixed(2)}%`}
+							bind:value={dailyReviewFloor}
+						/>
 						<strong>{dailyReviewFloor} cards/day</strong>
 					</div>
 				</label>
@@ -337,7 +344,14 @@
 				<label class="os-acc-field">
 					<span>Alternative daily solve goal (+2 companion reviews)</span>
 					<div class="os-acc-stepper">
-						<input type="range" min="0" max="5" bind:value={dailySolveFloor} />
+						<input
+							type="range"
+							min="0"
+							max="5"
+							class="glass-slider"
+							style={`--slider-pct:${((dailySolveFloor / 5) * 100).toFixed(2)}%`}
+							bind:value={dailySolveFloor}
+						/>
 						<strong>{dailySolveFloor === 0 ? 'Disabled' : `${dailySolveFloor} problem${dailySolveFloor === 1 ? '' : 's'}`}</strong>
 					</div>
 				</label>
@@ -345,7 +359,14 @@
 				<label class="os-acc-field">
 					<span>Weekly active-day cadence ({7 - weeklyActiveDaysTarget} guilt-free rest day{7 - weeklyActiveDaysTarget === 1 ? '' : 's'}/wk)</span>
 					<div class="os-acc-stepper">
-						<input type="range" min="3" max="7" bind:value={weeklyActiveDaysTarget} />
+						<input
+							type="range"
+							min="3"
+							max="7"
+							class="glass-slider"
+							style={`--slider-pct:${(((weeklyActiveDaysTarget - 3) / 4) * 100).toFixed(2)}%`}
+							bind:value={weeklyActiveDaysTarget}
+						/>
 						<strong>{weeklyActiveDaysTarget}/7 days</strong>
 					</div>
 				</label>
@@ -699,7 +720,8 @@
 
 	.os-acc-stepper input[type='range'] {
 		flex: 1 1 auto;
-		accent-color: var(--ap-accent, #0a84ff);
+		width: auto;
+		min-width: 0;
 	}
 
 	.os-acc-stepper strong {

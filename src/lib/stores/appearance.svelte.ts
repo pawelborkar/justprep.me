@@ -148,6 +148,10 @@ class AppearanceStore {
 	linkPlatform = $state<LinkPlatform>('leetcode');
 	private initialized = false;
 
+	readonly hasCustomBgImage = $derived.by(() =>
+		Boolean(this.settings.bgImage && sanitizeBgImageUrl(this.settings.bgImage))
+	);
+
 	readonly effectiveBackgroundImage = $derived.by(() => {
 		if (this.settings.bgImage) {
 			const safe = sanitizeBgImageUrl(this.settings.bgImage);

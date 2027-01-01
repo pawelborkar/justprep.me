@@ -16,7 +16,7 @@
 		displayValue,
 		sublabel = '',
 		tone = 'accent',
-		size = 76
+		size = 84
 	}: Props = $props();
 
 	const safeMax = $derived(Math.max(1, max));
@@ -25,7 +25,7 @@
 	const isComplete = $derived(ratio >= 1);
 	const valueText = $derived(sublabel ? `${displayValue} (${sublabel})` : displayValue);
 
-	const R = 33;
+	const R = 34;
 	const C = 2 * Math.PI * R;
 	const dashOffset = $derived(C * (1 - ratio));
 </script>

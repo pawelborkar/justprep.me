@@ -1229,6 +1229,44 @@
 			</div>
 
 			<div class="wb-header-right">
+				{#if studyStore.dueCount > 0 && !dueBannerDismissed}
+					{@const estMins = Math.max(1, Math.ceil(studyStore.dueCount * 0.4))}
+					<div
+						class="wb-due-pill"
+						role="region"
+						aria-label="Daily Review reminder"
+						title={`${studyStore.dueCount} flashcard${studyStore.dueCount === 1 ? '' : 's'} due for Daily Review (~${estMins} min) · FSRS spaces reviews right before you forget`}
+					>
+						<span class="wb-due-copy">
+							<strong class="wb-due-count">
+								{studyStore.dueCount} {studyStore.dueCount === 1 ? 'card' : 'cards'} due
+							</strong>
+							<span class="wb-due-meta">~{estMins} min</span>
+						</span>
+						<button
+							type="button"
+							class="wb-due-btn wb-due-btn--primary"
+							onclick={() => openReviewDialog('review')}
+						>
+							Review →
+						</button>
+						<button
+							type="button"
+							class="wb-due-btn"
+							onclick={() => openReviewDialog('deck')}
+						>
+							Deck &amp; Packs
+						</button>
+						<button
+							type="button"
+							class="wb-due-dismiss"
+							aria-label="Dismiss Daily Review reminder"
+							onclick={() => (dueBannerDismissed = true)}
+						>
+							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-close" /></svg>
+						</button>
+					</div>
+				{/if}
 				{#if !inQueue}
 					<button type="button" class="cr-btn cr-btn--primary cr-btn--sm" onclick={practiceNext}>
 						<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-arrow" /></svg>
@@ -1260,44 +1298,6 @@
 				</button>
 			</div>
 		</header>
-
-		{#if studyStore.dueCount > 0 && !dueBannerDismissed}
-			<section class="cr-review-banner cr-glass" aria-label="Daily Review reminder">
-				<div class="cr-review-banner-copy">
-					<strong>
-						{studyStore.dueCount} flashcard{studyStore.dueCount === 1 ? '' : 's'} due for Daily Review
-					</strong>
-					<span>
-						~{Math.max(1, Math.ceil(studyStore.dueCount * 0.4))} min · FSRS spaces reviews right
-						before you forget
-					</span>
-				</div>
-				<div class="cr-review-banner-actions">
-					<button
-						type="button"
-						class="cr-btn cr-btn--sm cr-btn--primary"
-						onclick={() => openReviewDialog('review')}
-					>
-						Start Daily Review →
-					</button>
-					<button
-						type="button"
-						class="cr-btn cr-btn--sm"
-						onclick={() => openReviewDialog('deck')}
-					>
-						Deck &amp; Packs
-					</button>
-					<button
-						type="button"
-						class="cr-icon-btn"
-						aria-label="Dismiss Daily Review banner"
-						onclick={() => (dueBannerDismissed = true)}
-					>
-						<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-close" /></svg>
-					</button>
-				</div>
-			</section>
-		{/if}
 
 		<!-- REDESIGNED 4-CARD MOTIVATIONAL KPI STRIP -->
 		<section class="kpi-strip" aria-label="Motivational Insights KPI Row">
@@ -1998,25 +1998,6 @@
 			</div>
 		</section>
 
-		{#if isDsaView}
-			<section class="cr-taxonomy-strip cr-glass" aria-label="Browse DSA patterns and data structures">
-				<div class="cr-taxonomy-strip-row">
-					<span class="cr-taxonomy-strip-label">Top Patterns:</span>
-					{#each topPatterns as p}
-						<a class="cr-tag cr-tag--link" href={p.path}>{p.name} ({p.problems.length})</a>
-					{/each}
-					<a class="cr-tag cr-tag--link cr-tag--p0" href="/patterns">All patterns →</a>
-				</div>
-				<div class="cr-taxonomy-strip-row">
-					<span class="cr-taxonomy-strip-label">Data Structures:</span>
-					{#each topDataStructures as d}
-						<a class="cr-tag cr-tag--link" href={d.path}>{d.name} ({d.problems.length})</a>
-					{/each}
-					<a class="cr-tag cr-tag--link cr-tag--p0" href="/data-structures">All structures →</a>
-				</div>
-			</section>
-		{/if}
-
 		{#if !isDsaView}
 			<div class="cr-format-bar" style="margin-top:20px">
 				<div class="cr-segment" role="group" aria-label="Practice format">
@@ -2118,14 +2099,12 @@
 		{/snippet}
 
 		{#if !inQueue}
+			<div class="eq-workspace-layout" class:has-rail={isDsaView}>
 			<section class="glass-surface eq-container" aria-label="Exercise Queue">
 				<!-- Table Toolbar -->
 				<div class="eq-toolbar">
 					<div class="eq-toolbar-left">
 						<h2 class="eq-title">Exercise Queue</h2>
-						<span class="eq-hint-badge">
-							Click titles to practice · Click pencil for notes
-						</span>
 						{#if isDsaView}
 							<div class="kpi-mini-seg" role="group" aria-label="Queue layout">
 								<button
@@ -2146,7 +2125,7 @@
 						{/if}
 					</div>
 
-					<!-- Right Cluster: Active Filters + Reset + Divider + LeetCode / NeetCode Switcher -->
+					<!-- Right Cluster: Active Filters + Reset -->
 					<div class="eq-toolbar-right">
 						<div class="eq-filter-cluster">
 							<span class="eq-filter-summary" aria-live="polite">
@@ -2162,46 +2141,17 @@
 								</button>
 							{/if}
 						</div>
-
-						{#if isDsaView}
-							<span class="eq-divider" aria-hidden="true">|</span>
-							<div class="eq-platform-wrap" title="Choose where exercise title links open">
-								<span class="eq-platform-lbl">Open on:</span>
-								<div class="eq-platform-pill" role="group" aria-label="External problem platform">
-									<button
-										type="button"
-										class="eq-platform-btn"
-										class:is-leetcode={appearanceStore.linkPlatform === 'leetcode'}
-										aria-pressed={appearanceStore.linkPlatform === 'leetcode'}
-										onclick={() => setLinkPlatform('leetcode')}
-									>
-										<span class="eq-dot eq-dot--amber" aria-hidden="true"></span>
-										<span>LeetCode</span>
-									</button>
-									<button
-										type="button"
-										class="eq-platform-btn"
-										class:is-neetcode={appearanceStore.linkPlatform === 'neetcode'}
-										aria-pressed={appearanceStore.linkPlatform === 'neetcode'}
-										onclick={() => setLinkPlatform('neetcode')}
-									>
-										<span class="eq-dot eq-dot--emerald" aria-hidden="true"></span>
-										<span>NeetCode</span>
-									</button>
-								</div>
-							</div>
-						{/if}
 					</div>
 				</div>
 
 				<!-- Search & Granular Filters -->
 				<search class="eq-filter-bar">
-					<label class="cr-search">
+					<label class="cr-search eq-search">
 						<svg class="cr-ico" aria-hidden="true"><use href="#cr-i-search" /></svg>
 						<input
 							type="search"
 							bind:value={search}
-							placeholder="Search questions, topics, and your notes…"
+							placeholder="Search questions, notes…"
 							aria-label="Search exercises and notes"
 							autocomplete="off"
 							oninput={() => {
@@ -2211,14 +2161,16 @@
 						/>
 					</label>
 
+					<div class="eq-select-row">
 					{#if !isDsaView}
 						<select
-							class="cr-select"
+							class="cr-select eq-select"
+							class:is-filtered={priority !== 'all'}
 							bind:value={priority}
 							aria-label="Filter priority"
 							onchange={() => scheduleFilterTracking()}
 						>
-							<option value="all">All priorities</option>
+							<option value="all">Priority</option>
 							<option value="P0">P0 · Essential</option>
 							<option value="P1">P1 · Important</option>
 							<option value="P2">P2 · Advanced</option>
@@ -2226,7 +2178,8 @@
 					{/if}
 
 					<select
-						class="cr-select"
+						class="cr-select eq-select"
+						class:is-filtered={difficulty !== 'all'}
 						bind:value={difficulty}
 						aria-label="Filter difficulty"
 						onchange={() => {
@@ -2234,7 +2187,7 @@
 							scheduleFilterTracking();
 						}}
 					>
-						<option value="all">All difficulties</option>
+						<option value="all">Difficulty</option>
 						<option value="Easy">Easy</option>
 						<option value="Medium">Medium</option>
 						<option value="Hard">Hard</option>
@@ -2242,7 +2195,8 @@
 
 					{#if isDsaView}
 						<select
-							class="cr-select"
+							class="cr-select eq-select"
+							class:is-filtered={dsaTech !== 'all'}
 							bind:value={dsaTech}
 							aria-label="Filter technique or algorithm"
 							onchange={() => {
@@ -2250,13 +2204,14 @@
 								scheduleFilterTracking();
 							}}
 						>
-							<option value="all">All techniques / algos</option>
+							<option value="all">Technique</option>
 							{#each dsaFilterOptions.techs as [name, count]}
 								<option value={name}>{name} ({count})</option>
 							{/each}
 						</select>
 						<select
-							class="cr-select"
+							class="cr-select eq-select"
+							class:is-filtered={dsaDs !== 'all'}
 							bind:value={dsaDs}
 							aria-label="Filter data structure"
 							onchange={() => {
@@ -2264,13 +2219,14 @@
 								scheduleFilterTracking();
 							}}
 						>
-							<option value="all">All data structures</option>
+							<option value="all">Structure</option>
 							{#each dsaFilterOptions.dss as [name, count]}
 								<option value={name}>{name} ({count})</option>
 							{/each}
 						</select>
 						<select
-							class="cr-select"
+							class="cr-select eq-select"
+							class:is-filtered={dsaFreq !== 'all'}
 							bind:value={dsaFreq}
 							aria-label="Filter interview frequency"
 							onchange={() => {
@@ -2278,7 +2234,7 @@
 								scheduleFilterTracking();
 							}}
 						>
-							<option value="all">All frequencies</option>
+							<option value="all">Frequency</option>
 							<option value="5">★★★★★ (5★ Very high)</option>
 							<option value="4+">★★★★+ (4–5★ High)</option>
 							<option value="3+">★★★+ (3–5★ Medium+)</option>
@@ -2288,12 +2244,13 @@
 					{/if}
 
 					<select
-						class="cr-select"
+						class="cr-select eq-select"
+						class:is-filtered={sortBy !== 'default'}
 						bind:value={sortBy}
 						aria-label="Sort problems"
 						onchange={() => scheduleFilterTracking()}
 					>
-						<option value="default">Default order</option>
+						<option value="default">Sort</option>
 						<option value="done-desc">Done (Completed first)</option>
 						<option value="done-asc">Done (To do first)</option>
 						<option value="title-asc">Problem (A → Z)</option>
@@ -2313,18 +2270,20 @@
 					</select>
 
 					<select
-						class="cr-select"
+						class="cr-select eq-select"
+						class:is-filtered={status !== 'all'}
 						bind:value={status}
 						aria-label="Filter completion status"
 						onchange={() => scheduleFilterTracking()}
 					>
-						<option value="all">All status</option>
+						<option value="all">Status</option>
 						<option value="todo">To do</option>
 						<option value="done">Completed</option>
 						<option value="notes">Has notes</option>
 						<option value="due">Due for review</option>
 						<option value="srs">In Daily Review</option>
 					</select>
+					</div>
 				</search>
 
 				{#if isDsaView && dsaViewMode === 'table'}
@@ -2781,8 +2740,8 @@
 										{@const isRecommended = !completed && recommendedNextPKey === item.pKey}
 										{@const isGuideOpen = openQuestions.has(item.id)}
 
-										<tr id={`ex-row-${item.id}`} class:spotlight-row={isSpotlight}>
-											<td>
+										<tr id={`ex-row-${item.id}`} class="eq-data-row" class:spotlight-row={isSpotlight}>
+											<td class="eq-cell eq-cell--done">
 												<button
 													type="button"
 													role="checkbox"
@@ -2808,7 +2767,7 @@
 												</button>
 											</td>
 
-											<td>
+											<td class="eq-cell eq-cell--problem">
 												<div class="eq-problem-cell">
 													<div class="eq-problem-top">
 														<a
@@ -2839,25 +2798,25 @@
 												</div>
 											</td>
 
-											<td style="font-size:12px; color:var(--cr-secondary, #cbd5e1);">
+											<td class="eq-cell eq-cell--pattern">
 												{item.pattern || mod.name}
 											</td>
 
-											<td>
+											<td class="eq-cell eq-cell--diff">
 												<span class={`cr-tag ${diffClass(item.difficulty)}`}>
 													{item.difficulty === 'Medium' ? 'Med' : item.difficulty}
 												</span>
 											</td>
 
 											<td
-												class="eq-freq-stars"
+												class="eq-cell eq-cell--freq eq-freq-stars"
 												class:is-essential={isEssential}
 												title={item.freqSummary || `Frequency ${item.stars ?? 0}/5`}
 											>
 												{'★'.repeat(item.stars ?? 0)}{'☆'.repeat(Math.max(0, 5 - (item.stars ?? 0)))}
 											</td>
 
-											<td style="text-align:center;">
+											<td class="eq-cell eq-cell--notes">
 												<button
 													type="button"
 													class="eq-pencil-btn"
@@ -2897,7 +2856,7 @@
 												</button>
 											</td>
 
-											<td>
+											<td class="eq-cell eq-cell--status">
 												<div class="eq-status-cell">
 													{#if dueStatus?.kind === 'overdue'}
 														<button
@@ -3578,6 +3537,43 @@
 			</div>
 				{/if}
 			</section>
+
+			{#if isDsaView}
+				<aside class="cr-taxonomy-rail glass-surface" aria-label="Browse DSA patterns and data structures">
+					<div class="cr-rail-group">
+						<div class="cr-rail-header">
+							<span class="cr-rail-label">Top Patterns</span>
+							<a class="cr-rail-all" href="/patterns">All →</a>
+						</div>
+						<nav class="cr-rail-list" aria-label="Top DSA patterns">
+							{#each topPatterns as p}
+								<a class="cr-rail-item" href={p.path}>
+									<span class="cr-rail-item-name">{p.name}</span>
+									<span class="cr-rail-item-count">{p.problems.length}</span>
+								</a>
+							{/each}
+						</nav>
+					</div>
+
+					<div class="cr-rail-divider" aria-hidden="true"></div>
+
+					<div class="cr-rail-group">
+						<div class="cr-rail-header">
+							<span class="cr-rail-label">Data Structures</span>
+							<a class="cr-rail-all" href="/data-structures">All →</a>
+						</div>
+						<nav class="cr-rail-list" aria-label="Top data structures">
+							{#each topDataStructures as d}
+								<a class="cr-rail-item" href={d.path}>
+									<span class="cr-rail-item-name">{d.name}</span>
+									<span class="cr-rail-item-count">{d.problems.length}</span>
+								</a>
+							{/each}
+						</nav>
+					</div>
+				</aside>
+			{/if}
+			</div>
 		{:else}
 			<section class="cr-queue cr-glass" aria-label="Concept practice queue">
 				<div class="cr-queue-header">
@@ -3790,6 +3786,39 @@
 	{/snippet}
 
 	{#snippet overlay()}
+		{#if isDsaView && !inQueue}
+			<aside
+				class="eq-platform-dock"
+				class:is-dock-collapsed={focusStore.dockVisible && !focusStore.dockExpanded}
+				class:is-dock-expanded={focusStore.dockVisible && focusStore.dockExpanded}
+				aria-label="External problem platform"
+				title="Choose where exercise title links open"
+			>
+				<span class="eq-platform-lbl">Open on:</span>
+				<div class="eq-platform-pill" role="group" aria-label="External problem platform">
+					<button
+						type="button"
+						class="eq-platform-btn"
+						class:is-leetcode={appearanceStore.linkPlatform === 'leetcode'}
+						aria-pressed={appearanceStore.linkPlatform === 'leetcode'}
+						onclick={() => setLinkPlatform('leetcode')}
+					>
+						<span class="eq-dot eq-dot--amber" aria-hidden="true"></span>
+						<span>LeetCode</span>
+					</button>
+					<button
+						type="button"
+						class="eq-platform-btn"
+						class:is-neetcode={appearanceStore.linkPlatform === 'neetcode'}
+						aria-pressed={appearanceStore.linkPlatform === 'neetcode'}
+						onclick={() => setLinkPlatform('neetcode')}
+					>
+						<span class="eq-dot eq-dot--emerald" aria-hidden="true"></span>
+						<span>NeetCode</span>
+					</button>
+				</div>
+			</aside>
+		{/if}
 		{#if hmTooltip.visible}
 			{@const keys = roadmapStore.activity[hmTooltip.dateStr] || []}
 			<div

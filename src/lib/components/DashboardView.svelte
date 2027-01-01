@@ -59,6 +59,58 @@
 	let focusTrack = $state<'all' | 'frontend' | 'dsa' | 'backend' | 'ai-systems'>('all');
 	let noteTagFilter = $state<string>('all');
 
+	let srsTooltip = $state<{
+		visible: boolean;
+		label: string;
+		tone: 'enrolled' | 'due' | 'mastered';
+		x: number;
+		y: number;
+		placement: 'above' | 'below';
+	}>({
+		visible: false,
+		label: '',
+		tone: 'enrolled',
+		x: 0,
+		y: 0,
+		placement: 'above'
+	});
+
+	function handleSrsPointerOver(e: PointerEvent) {
+		const pill = (e.target as Element | null)?.closest<HTMLElement>('[data-srs-tip]');
+		if (!pill) {
+			hideSrsTooltip();
+			return;
+		}
+		const label = pill.dataset.srsTip;
+		const tone = pill.dataset.srsTone as 'enrolled' | 'due' | 'mastered' | undefined;
+		if (!label || !tone) return;
+		const rect = pill.getBoundingClientRect();
+		const placeBelow = rect.top < 44;
+		const rawX = rect.left + rect.width / 2;
+		const x = Math.min(Math.max(rawX, 56), Math.max(56, window.innerWidth - 56));
+		const y = placeBelow ? rect.bottom + 8 : rect.top - 8;
+		srsTooltip = {
+			visible: true,
+			label,
+			tone,
+			x,
+			y,
+			placement: placeBelow ? 'below' : 'above'
+		};
+	}
+
+	function handleSrsPointerOut(e: PointerEvent) {
+		const next = e.relatedTarget as Element | null;
+		if (next?.closest?.('[data-srs-tip]')) return;
+		hideSrsTooltip();
+	}
+
+	function hideSrsTooltip() {
+		if (srsTooltip.visible) {
+			srsTooltip.visible = false;
+		}
+	}
+
 	let hmScrollEl: HTMLElement | undefined = $state();
 	let hmTooltipEl: HTMLDivElement | undefined = $state();
 	let hmTooltip = $state<{
@@ -165,7 +217,10 @@
 		if (hmScrollEl) hmScrollEl.scrollLeft = hmScrollEl.scrollWidth;
 
 		const onKeyDown = (e: KeyboardEvent) => {
-			if (e.key === 'Escape' && hmTooltip.visible) hmTooltip.visible = false;
+			if (e.key === 'Escape') {
+				if (hmTooltip.visible) hmTooltip.visible = false;
+				hideSrsTooltip();
+			}
 		};
 		const onPointerDown = (e: PointerEvent) => {
 			if (!hmTooltip.visible) return;
@@ -184,9 +239,10 @@
 	});
 
 	$effect(() => {
-		if (!hmTooltip.visible || typeof window === 'undefined') return;
+		if ((!hmTooltip.visible && !srsTooltip.visible) || typeof window === 'undefined') return;
 		const dismiss = () => {
 			hmTooltip.visible = false;
+			srsTooltip.visible = false;
 		};
 		window.addEventListener('scroll', dismiss, { passive: true, once: true });
 		return () => {
@@ -417,7 +473,7 @@
 							sublabel={`${snapshot.overall.done}/${snapshot.overall.total}`}
 						/>
 						<div class="cr-kpi-body">
-							<span class="cr-kpi-label">Overall Curriculum</span>
+							<span class="cr-kpi-label">Curriculum</span>
 							<strong class="cr-kpi-main">{snapshot.overall.done} completed</strong>
 							<span class="cr-kpi-note">
 								{snapshot.overall.remaining} unique remaining
@@ -435,13 +491,12 @@
 							tone="good"
 						/>
 						<div class="cr-kpi-body">
-							<span class="cr-kpi-label">Essential Readiness</span>
+							<span class="cr-kpi-label">Readiness</span>
 							<strong class="cr-kpi-main">
 								{snapshot.essential.p0Done}/{snapshot.essential.p0Total} P0
 							</strong>
 							<span class="cr-kpi-note">
-								{snapshot.essential.dsaHighFreqDone}/{snapshot.essential.dsaHighFreqTotal} high-freq
-								4–5★ DSA
+								{snapshot.essential.dsaHighFreqDone}/{snapshot.essential.dsaHighFreqTotal} high-freq 4–5★ DSA
 							</span>
 						</div>
 					</div>
@@ -458,15 +513,10 @@
 						<div class="cr-kpi-body">
 							<span class="cr-kpi-label">Today's Pace</span>
 							<strong class="cr-kpi-main">
-								{snapshot.today.solvedToday}/{snapshot.today.exercisesGoal} solved · {snapshot.today.reviewedToday}/{snapshot.today.reviewsGoal}
-								rev
+								{snapshot.today.solvedToday}/{snapshot.today.exercisesGoal} solved
 							</strong>
 							<span class="cr-kpi-note">
-								{#if snapshot.today.daysRemaining !== null && snapshot.today.neededPerDay !== null}
-									{snapshot.today.daysRemaining}d to target · ~{snapshot.today.neededPerDay}/day needed
-								{:else}
-									Combined streak: {snapshot.streaks.currentCombined}d (best {snapshot.streaks.longestCombined}d)
-								{/if}
+								{snapshot.today.reviewedToday}/{snapshot.today.reviewsGoal} rev · {#if snapshot.today.daysRemaining !== null && snapshot.today.neededPerDay !== null}{snapshot.today.daysRemaining}d left (~{snapshot.today.neededPerDay}/d){:else}{snapshot.streaks.currentCombined}d streak (best {snapshot.streaks.longestCombined}d){/if}
 							</span>
 						</div>
 					</div>
@@ -481,12 +531,12 @@
 							tone="good"
 						/>
 						<div class="cr-kpi-body">
-							<span class="cr-kpi-label">FSRS Memory Health</span>
+							<span class="cr-kpi-label">Memory Health</span>
 							<strong class="cr-kpi-main">
-								{snapshot.srs.masteredCount} mastered · {snapshot.srs.dueNow} due
+								{snapshot.srs.masteredCount} mastered
 							</strong>
 							<span class="cr-kpi-note">
-								{snapshot.srs.total} enrolled · {snapshot.srs.avgRetrievabilityPct}% avg recall
+								{snapshot.srs.dueNow} due · {snapshot.srs.total} enrolled · {snapshot.srs.avgRetrievabilityPct}% recall
 							</span>
 						</div>
 					</div>
@@ -793,6 +843,7 @@
 					role="region"
 					aria-labelledby="dash-cat-caption"
 					class="cr-dash-table-wrap cr-glass"
+					onscroll={hideSrsTooltip}
 				>
 					<table class="cr-dash-table">
 						<caption id="dash-cat-caption" class="os-sr-only">
@@ -844,8 +895,42 @@
 											<span class="cr-tag cr-tag--xs cr-diff--hard">H {row.hardDone}/{row.hardTotal}</span>
 										</div>
 									</td>
-									<td data-label="FSRS Deck" class="cr-num-cell">
-										{row.srsEnrolled} enrolled · {row.srsDue} due · {row.srsMastered} mastered
+									<td data-label="FSRS Deck">
+										<div
+											class="cr-srs-mini"
+											role="group"
+											aria-label={`${row.navLabel} FSRS deck counts`}
+											onpointerover={handleSrsPointerOver}
+											onpointerout={handleSrsPointerOut}
+										>
+											<span
+												class="cr-tag cr-tag--xs cr-srs--enrolled"
+												data-srs-tip={`${row.srsEnrolled} enrolled`}
+												data-srs-tone="enrolled"
+											>
+												<span aria-hidden="true">E</span>
+												<span>{row.srsEnrolled}</span>
+												<span class="os-sr-only">&nbsp;enrolled</span>
+											</span>
+											<span
+												class="cr-tag cr-tag--xs cr-srs--due"
+												data-srs-tip={`${row.srsDue} due`}
+												data-srs-tone="due"
+											>
+												<span aria-hidden="true">D</span>
+												<span>{row.srsDue}</span>
+												<span class="os-sr-only">&nbsp;due</span>
+											</span>
+											<span
+												class="cr-tag cr-tag--xs cr-srs--mastered"
+												data-srs-tip={`${row.srsMastered} mastered`}
+												data-srs-tone="mastered"
+											>
+												<span aria-hidden="true">M</span>
+												<span>{row.srsMastered}</span>
+												<span class="os-sr-only">&nbsp;mastered</span>
+											</span>
+										</div>
 									</td>
 									<td data-label="Notes" class="cr-num-cell">{row.notesCount}</td>
 									<td data-label="Action">
@@ -1398,6 +1483,18 @@
 	{/snippet}
 
 	{#snippet overlay()}
+		{#if srsTooltip.visible}
+			<div
+				class="cr-srs-tooltip"
+				data-tone={srsTooltip.tone}
+				data-placement={srsTooltip.placement}
+				role="tooltip"
+				style={`left:${srsTooltip.x}px;top:${srsTooltip.y}px;`}
+			>
+				<span class="cr-srs-tooltip-dot" aria-hidden="true"></span>
+				<span>{srsTooltip.label}</span>
+			</div>
+		{/if}
 		{#if hmTooltip.visible}
 			<div
 				bind:this={hmTooltipEl}

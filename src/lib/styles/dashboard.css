@@ -91,38 +91,47 @@
 .cr-kpi-card {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 16px;
+  gap: 15px;
+  padding: 16px 18px;
   border-radius: 16px;
   min-width: 0;
 }
 
 .cr-kpi-body {
   display: grid;
-  gap: 3px;
+  gap: 4px;
   min-width: 0;
+  align-content: center;
 }
 
 .cr-kpi-label {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.065em;
   color: var(--cr-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .cr-kpi-main {
-  font-size: 18px;
+  font-size: 19px;
   font-weight: 700;
-  line-height: 1.2;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   color: var(--cr-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .cr-kpi-note {
   font-size: 11.5px;
   color: var(--cr-secondary);
-  line-height: 1.4;
+  line-height: 1.38;
+  font-variant-numeric: tabular-nums;
 }
 
 /* SVG Progress Ring (backed by sr-only native <progress>) */
@@ -131,8 +140,8 @@
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  width: var(--ring-size, 76px);
-  height: var(--ring-size, 76px);
+  width: var(--ring-size, 84px);
+  height: var(--ring-size, 84px);
   --ring-fill: var(--cr-accent);
   --ring-track: var(--cr-track);
 }
@@ -154,13 +163,13 @@
 .cr-ring-track {
   fill: none;
   stroke: var(--ring-track);
-  stroke-width: 7.5;
+  stroke-width: 5.75;
 }
 
 .cr-ring-arc {
   fill: none;
   stroke: var(--ring-fill);
-  stroke-width: 7.5;
+  stroke-width: 5.75;
   stroke-linecap: round;
 }
 
@@ -172,28 +181,32 @@
 
 .cr-ring-center {
   position: absolute;
-  inset: 10px;
+  inset: 12px;
   display: grid;
   place-items: center;
   align-content: center;
+  gap: 1px;
   text-align: center;
   pointer-events: none;
 }
 
 .cr-ring-val {
-  font-size: 14px;
+  font-size: 14.5px;
   font-weight: 700;
-  line-height: 1.1;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   color: var(--cr-text);
+  white-space: nowrap;
 }
 
 .cr-ring-sub {
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 500;
   color: var(--cr-secondary);
   line-height: 1.1;
-  margin-top: 2px;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
 }
 
 /* Native <progress> Linear Bar */
@@ -796,14 +809,14 @@ progress.cr-bar-progress::-moz-progress-bar {
   text-transform: uppercase;
   letter-spacing: 0.05em;
   text-align: left;
-  padding: 12px 14px;
+  padding: 11px 12px;
   border-bottom: 1px solid var(--cr-border);
   white-space: nowrap;
 }
 
 .cr-dash-table tbody th,
 .cr-dash-table tbody td {
-  padding: 11px 14px;
+  padding: 11px 12px;
   border-bottom: 1px solid var(--cr-border);
   vertical-align: middle;
 }
@@ -817,16 +830,28 @@ progress.cr-bar-progress::-moz-progress-bar {
   text-align: left;
   font-weight: 600;
   color: var(--cr-text);
+  white-space: nowrap;
 }
 
 .cr-dash-table tbody tr:hover {
   background: var(--cr-subtle);
 }
 
+.cr-dash-table tbody td[data-label="Action"] {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.cr-dash-table .cr-detail-link {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .cr-table-prog {
   display: grid;
   gap: 5px;
-  min-width: 130px;
+  min-width: 118px;
 }
 
 .cr-table-prog-head {
@@ -841,7 +866,8 @@ progress.cr-bar-progress::-moz-progress-bar {
   white-space: nowrap;
 }
 
-.cr-diff-mini {
+.cr-diff-mini,
+.cr-srs-mini {
   display: inline-flex;
   flex-wrap: nowrap;
   align-items: center;
@@ -850,6 +876,149 @@ progress.cr-bar-progress::-moz-progress-bar {
   flex-shrink: 0;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
+}
+
+.cr-tag.cr-srs--enrolled,
+.cr-tag.cr-srs--due,
+.cr-tag.cr-srs--mastered {
+  gap: 3px;
+  border-radius: 999px;
+  box-shadow: none;
+  cursor: default;
+}
+
+.cr-tag.cr-srs--enrolled {
+  color: #60a5fa;
+  background: rgba(59, 130, 246, 0.12);
+  border-color: rgba(59, 130, 246, 0.3);
+}
+
+.cr-tag.cr-srs--due {
+  color: #fbbf24;
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.32);
+}
+
+.cr-tag.cr-srs--mastered {
+  color: #3fb950;
+  background: rgba(63, 185, 80, 0.12);
+  border-color: rgba(63, 185, 80, 0.3);
+}
+
+.cr-app[data-theme="light"] .cr-tag.cr-srs--enrolled {
+  color: #1d4ed8;
+  background: rgba(37, 99, 235, 0.1);
+  border-color: rgba(37, 99, 235, 0.28);
+}
+
+.cr-app[data-theme="light"] .cr-tag.cr-srs--due {
+  color: #b45309;
+  background: rgba(217, 119, 6, 0.1);
+  border-color: rgba(217, 119, 6, 0.28);
+}
+
+.cr-app[data-theme="light"] .cr-tag.cr-srs--mastered {
+  color: #047857;
+  background: rgba(5, 150, 105, 0.1);
+  border-color: rgba(5, 150, 105, 0.28);
+}
+
+.cr-app[data-theme="vice"] .cr-tag.cr-srs--enrolled {
+  color: #7ad7ff;
+  background: rgba(0, 195, 255, 0.14);
+  border-color: rgba(0, 195, 255, 0.34);
+}
+
+.cr-app[data-theme="vice"] .cr-tag.cr-srs--due {
+  color: #ff8ac2;
+  background: rgba(255, 61, 154, 0.14);
+  border-color: rgba(255, 61, 154, 0.36);
+}
+
+.cr-app[data-theme="vice"] .cr-tag.cr-srs--mastered {
+  color: #6ef9e3;
+  background: rgba(0, 229, 195, 0.14);
+  border-color: rgba(0, 229, 195, 0.36);
+}
+
+.cr-srs-tooltip {
+  position: fixed;
+  z-index: 65;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: linear-gradient(160deg, rgba(22, 28, 42, 0.94) 0%, rgba(12, 16, 26, 0.97) 100%);
+  border: 1px solid var(--cr-border-strong);
+  color: #f1f5f9;
+  box-shadow: 0 10px 26px rgba(2, 5, 12, 0.56);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  transform: translate(-50%, -100%);
+}
+
+.cr-srs-tooltip[data-placement="below"] {
+  transform: translate(-50%, 0);
+}
+
+.cr-srs-tooltip-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: #60a5fa;
+}
+
+.cr-srs-tooltip[data-tone="due"] .cr-srs-tooltip-dot {
+  background: #fbbf24;
+}
+
+.cr-srs-tooltip[data-tone="mastered"] .cr-srs-tooltip-dot {
+  background: #3fb950;
+}
+
+.cr-app[data-theme="light"] .cr-srs-tooltip {
+  background: rgba(255, 255, 255, 0.98);
+  color: #0f172a;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.16);
+}
+
+.cr-app[data-theme="light"] .cr-srs-tooltip[data-tone="enrolled"] .cr-srs-tooltip-dot {
+  background: #1d4ed8;
+}
+
+.cr-app[data-theme="light"] .cr-srs-tooltip[data-tone="due"] .cr-srs-tooltip-dot {
+  background: #b45309;
+}
+
+.cr-app[data-theme="light"] .cr-srs-tooltip[data-tone="mastered"] .cr-srs-tooltip-dot {
+  background: #047857;
+}
+
+.cr-app[data-theme="vice"] .cr-srs-tooltip {
+  background: linear-gradient(180deg, rgba(20, 12, 38, 0.97), rgba(13, 8, 26, 0.99));
+  border-color: rgba(255, 61, 154, 0.42);
+  color: #fbf7ff;
+  box-shadow:
+    0 12px 30px rgba(4, 2, 14, 0.72),
+    0 0 20px rgba(255, 61, 154, 0.18);
+}
+
+.cr-app[data-theme="vice"] .cr-srs-tooltip[data-tone="enrolled"] .cr-srs-tooltip-dot {
+  background: #7ad7ff;
+}
+
+.cr-app[data-theme="vice"] .cr-srs-tooltip[data-tone="due"] .cr-srs-tooltip-dot {
+  background: #ff8ac2;
+}
+
+.cr-app[data-theme="vice"] .cr-srs-tooltip[data-tone="mastered"] .cr-srs-tooltip-dot {
+  background: #6ef9e3;
 }
 
 @container (width < 640px) {
@@ -877,6 +1046,7 @@ progress.cr-bar-progress::-moz-progress-bar {
   .cr-dash-table tbody td {
     padding: 0;
     border: 0;
+    white-space: normal;
   }
 
   .cr-dash-table tbody td::before {
@@ -884,6 +1054,11 @@ progress.cr-bar-progress::-moz-progress-bar {
     font-size: 11px;
     font-weight: 600;
     color: var(--cr-secondary);
+  }
+
+  .cr-dash-table tbody td[data-label="Action"] {
+    width: auto;
+    text-align: left;
   }
 
   .cr-dash-table tbody td[data-label="Action"]::before {

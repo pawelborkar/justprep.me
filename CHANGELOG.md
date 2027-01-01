@@ -6,14 +6,39 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- **UI redesign, glassmorphism theme & KPI insights** (`#12`):
+  - Added dark glassmorphism design system (`src/lib/styles/glass-theme.css`), `appearance` store, `SettingsModal`, KPI insights analytics (`src/lib/analytics/kpiInsights.ts`), column sorting, custom row guides, and `questionGuide` data.
+  - Added auto-enrollment of solved problems into FSRS with per-row `Due Today` / `Due <date>` badges, structured quick-insert note chips, and perceived difficulty rating.
+  - Added `GLOSSARY.md`, `docs/analytics-kpis-and-posthog.md`, and `docs/adr/0001-analytics-identity-and-event-authority.md`.
+- **Roadmap item timers & countdown mode** (`#11`):
+  - Added per-item stopwatch/countdown store (`focus` protocol helpers and sync merge) with default countdown mode, auto-cap, and presets.
+  - Added item stopwatches, category/section time rollups, and study time aggregation across dashboard tracks, categories, and taxonomy.
+- **Vice City gamification & theme** (`#10`, `#12`):
+  - Added Vice City gamification engine, catalog, `viceStore` (`os_vice_v1` backup merge), HUD overlay, GPS radar, duo squad/co-star mode, roaming companion stage, transparent WebP companion assets, and DSA-first catalog prioritization.
+- **SEO & AI-SEO hardening** (`#9`):
+  - Added `llms.txt`, `llms-full.txt` endpoint, `ai-catalog` manifest, `/about` methodology page, `LearningResource` schema, indexability gating, sitemap filtering (218 URLs), AI crawler rules, and `404` noindex metadata.
+- **PostHog analytics** (`#7`):
+  - Added PostHog client/server wrappers, `/ingest` reverse proxy, route classification, URL redaction, error hooks, tracing headers, and event tracking across stores, UI views, and Functions endpoints.
+- **Legal pages & OAuth hardening** (`#8`):
+  - Added Privacy Policy and Terms of Service pages with canonical `prepin.pawel.in` URLs, hardened Google OAuth for production, and added account deletion (`/api/auth/delete`).
+
 ### Changed
-- **Cloudflare Workers migration** (`feature/010-migrate-pages-to-workers`):
-  - Migrated [wrangler.jsonc](wrangler.jsonc) from Cloudflare Pages (`pages_build_output_dir`) to Cloudflare Workers with Static Assets (`main: "./.wrangler/pages-functions/index.js"`, `ASSETS` binding, `not_found_handling: "404-page"`, `run_worker_first` for `/api`, `/api/*`, `/ingest`, `/ingest/*`, `nodejs_compat`, `upload_source_maps`, and explicit `previews: {}`).
+- **Cloudflare Workers migration & direct entrypoint** (`#8`, `#12`):
+  - Migrated [wrangler.jsonc](wrangler.jsonc) from Cloudflare Pages (`pages_build_output_dir`) to Cloudflare Workers with Static Assets (`ASSETS` binding, `not_found_handling: "404-page"`, `run_worker_first` for `/api`, `/api/*`, `/ingest`, `/ingest/*`, `nodejs_compat`, `upload_source_maps`, and explicit `previews: {}`).
+  - Added direct Worker entrypoint [functions/_entry.js](functions/_entry.js) replacing the generated `.wrangler/pages-functions/index.js` bundle and simplified `package.json` scripts (`build:cf`, `deploy:cf`, `cf:dev`).
   - Added [static/.assetsignore](static/.assetsignore) to exclude `.DS_Store`, `.git`, and `node_modules` from static asset uploads.
-  - Updated [package.json](package.json) (`build:worker`, `build:cf`, `cf:dev`, `deploy:cf`), [justfile](justfile), [README.md](README.md), and [.env.example](.env.example) for `wrangler dev` / `wrangler deploy`.
   - Enabled Workers `observability` with `redact_query_string: true`, full invocation logs, and 10% trace sampling.
+- **Typography, theme parity & performance** (`#10`, `#12`):
+  - Switched fonts from Bebas Neue and Inter to Chakra Petch and Google Sans Flex; completed dark, light, and Vice theme parity across dialogs, sheets, toasts, and charts.
+  - Lazy-loaded modal dialogs in `AppShell` and layout, moved secondary navbar controls into the `More` popover, and consolidated GTA controls into a single modal toggle.
+  - Cleared default PostHog key/host values from [.env.example](.env.example).
 
 ### Fixed
+- **Wrangler secret binding conflict** (`feature/018-remove-unused-worker-var`):
+  - Removed unused `vars.VITE_API_BASE_URL` from [wrangler.jsonc](wrangler.jsonc) so it does not conflict with the existing Cloudflare Dashboard secret of the same name (`VITE_API_BASE_URL` is only read at Vite build time in `src/`).
+- **UI, accessibility & analytics fixes** (`#9`, `#10`, `#12`):
+  - Demoted dialog titles from `h1` to `h2`, allowed `vice` theme values in PostHog trait/super-prop types, scoped footer topic overview by pathname, compacted header/cards, and bound route section headings.
 - **Rate limiting & API hardening**:
   - Restored Wrangler `ratelimits` bindings (`RL_AUTH` at 15 req/60s, `RL_SYNC` at 60 req/60s) in [wrangler.jsonc](wrangler.jsonc).
   - Updated [functions/_middleware.js](functions/_middleware.js) to enforce `RL_AUTH` on `/api/accountability/pacts` and `/api/accountability/pacts/join`, `RL_SYNC` fallback across all other `/api/*` routes, and a `try/catch` error boundary returning structured JSON `500` responses with security headers.

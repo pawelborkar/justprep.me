@@ -21,7 +21,11 @@
 	} from '$lib/analytics/dashboard';
 	import { itemByProgressKey } from '$lib/data/interviewQuestions';
 	import { CURATED_PACKS, type StudyPack } from '$lib/srs/packs';
-	import { formatFocusDuration, POMODORO_DASHBOARD_URL } from '$lib/focus/protocol';
+	import {
+		FOCUS_CATEGORIES,
+		formatFocusDuration,
+		resolveFocusCategory
+	} from '$lib/focus/protocol';
 	import { dashboardGoalsStore } from '$lib/stores/dashboardGoals.svelte';
 	import { focusStore } from '$lib/stores/focus.svelte';
 	import { roadmapStore } from '$lib/stores/roadmap.svelte';
@@ -151,6 +155,52 @@
 	const problemDonut = $derived(
 		getWindowDonutData(snapshot, timelineWindow, timelineMetric, donutDimension)
 	);
+
+	const focusCategoryDonut = $derived.by(() => {
+		const days =
+			timelineWindow === '7d'
+				? 7
+				: timelineWindow === '14d'
+					? 14
+					: timelineWindow === '30d'
+						? 30
+						: timelineWindow === '90d'
+							? 90
+							: timelineWindow === '1y'
+								? 365
+								: null;
+		const cutoff = days ? Date.now() - days * 86_400_000 : 0;
+		const totals = new Map<string, number>();
+		let grandMs = 0;
+
+		for (const s of focusStore.focusSessionsOnly) {
+			if (cutoff && s.completedAt < cutoff) continue;
+			const cat = resolveFocusCategory(s.topicId, s.trackGroup);
+			const next = (totals.get(cat.id) ?? 0) + s.durationMs;
+			totals.set(cat.id, next);
+			grandMs += s.durationMs;
+		}
+
+		const totalMinutes = Math.round(grandMs / 60_000);
+		const slices = FOCUS_CATEGORIES.map((cat) => {
+			const ms = totals.get(cat.id) ?? 0;
+			const mins = Math.round(ms / 60_000);
+			return {
+				id: cat.id,
+				label: cat.label,
+				count: mins,
+				pct: grandMs > 0 ? Math.round((ms / grandMs) * 100) : 0,
+				color: cat.color
+			};
+		}).filter((s) => s.count > 0);
+
+		return {
+			slices,
+			total: totalMinutes,
+			totalLabel: grandMs > 0 ? formatFocusDuration(grandMs) : '0m',
+			windowLabel: timelineSeries.windowLabel
+		};
+	});
 
 	const filteredTaxonomy = $derived.by(() => {
 		const list =
@@ -362,7 +412,7 @@
 		</nav>
 	{/snippet}
 
-	{#snippet children({ openReviewDialog, openNotesDrawer, openSettingsModal })}
+	{#snippet children({ openReviewDialog, openNotesDrawer })}
 		<div class="cr-dash">
 			<!-- 1. HERO & GOALS -->
 			<section class="cr-dash-section" aria-labelledby="cr-title">
@@ -396,33 +446,6 @@
 						>
 							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-target" /></svg>
 							{goalsOpen ? 'Close Goals' : 'Edit Goals'}
-						</button>
-						<a
-							href={POMODORO_DASHBOARD_URL}
-							target="_blank"
-							rel="noopener noreferrer"
-							class="cr-btn cr-btn--sm"
-							title="Open Pomodoro.in for deep focus analytics, peak hours, and coach insights"
-						>
-							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-timer" /></svg>
-							{#if snapshot.overall.focusMs > 0}
-								Study Time ({formatFocusDuration(snapshot.overall.focusMs)}) ↗
-							{:else if focusStore.totalFocusMs > 0}
-								Focus ({formatFocusDuration(focusStore.totalFocusMs)}) ↗
-							{:else}
-								Pomodoro.in Analytics ↗
-							{/if}
-						</a>
-						<button
-							type="button"
-							class="wb-appearance-btn"
-							onclick={openSettingsModal}
-							title="Open Appearance & Settings"
-						>
-							<svg class="cr-ico cr-ico--sm wb-settings-ico" aria-hidden="true"
-								><use href="#cr-i-settings" /></svg
-							>
-							<span>Appearance</span>
 						</button>
 					</div>
 				</header>
@@ -671,6 +694,15 @@
 						{/snippet}
 					</DonutChart>
 				</div>
+
+				<DonutChart
+					title={`Focus Distribution by Category (${focusCategoryDonut.windowLabel})`}
+					subtitle="Minutes logged from the Focus Timer grouped by your selected category"
+					slices={focusCategoryDonut.slices}
+					total={focusCategoryDonut.total}
+					totalLabel={focusCategoryDonut.totalLabel}
+					emptyText={`No focus sessions recorded in ${focusCategoryDonut.windowLabel.toLowerCase()}. Start a session and pick a category in the Focus Timer.`}
+				/>
 
 				<!-- 53-Week Combined Heatmap -->
 				<section class="cr-heatmap-card cr-glass" aria-label="53-week study activity heatmap">

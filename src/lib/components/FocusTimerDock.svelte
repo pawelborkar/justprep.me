@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { evaluateResetAction } from '$lib/focus/engine';
 	import {
+		FOCUS_CATEGORIES,
 		formatFocusDuration,
 		MAX_BREAK_MINUTES,
 		MAX_FOCUS_MINUTES,
@@ -42,14 +43,16 @@
 	let keepBtnEl = $state<HTMLButtonElement | undefined>(undefined);
 	let settingsOpen = $state(false);
 	let resetConfirmOpen = $state(false);
+	let categoryMenuOpen = $state(false);
+	let categoryWrapEl = $state<HTMLDivElement | undefined>(undefined);
 
 	const active = $derived(focusStore.activeContext);
 	const pending = $derived(focusStore.pendingContext);
+	const selectedCategory = $derived(focusStore.selectedCategory);
 	const elapsedLabel = $derived(formatFocusDuration(focusStore.elapsedMs));
 	const theme = $derived(roadmapStore.resolvedTheme);
 	const accentHex = $derived(POMODORO_ACCENT_HEX[focusStore.accent]);
 	const roundDisplay = $derived((focusStore.rounds % focusStore.longBreakInterval) + 1);
-	const totalFocusLabel = $derived(formatFocusDuration(focusStore.totalFocusMs));
 
 	// Ring depletes gracefully as time passes (matching CircularProgressRing from meditation timer)
 	const remainingFraction = $derived.by(() => {
@@ -84,6 +87,24 @@
 		if (!focusStore.entry && resetConfirmOpen) {
 			resetConfirmOpen = false;
 		}
+	});
+
+	$effect(() => {
+		if (!categoryMenuOpen) return;
+		const onDocClick = (e: MouseEvent) => {
+			if (categoryWrapEl && !categoryWrapEl.contains(e.target as Node)) {
+				categoryMenuOpen = false;
+			}
+		};
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key === 'Escape') categoryMenuOpen = false;
+		};
+		window.addEventListener('pointerdown', onDocClick);
+		window.addEventListener('keydown', onKey);
+		return () => {
+			window.removeEventListener('pointerdown', onDocClick);
+			window.removeEventListener('keydown', onKey);
+		};
 	});
 
 	function handleResetClick() {
@@ -207,7 +228,7 @@
 							<span>Settings</span>
 						</button>
 					{:else}
-						<div class="pf-panel-context">
+						<div class="pf-panel-context" bind:this={categoryWrapEl}>
 							<div class="pf-panel-kicker">
 								<span
 									class="pf-status-dot"
@@ -215,11 +236,78 @@
 									class:is-break={focusStore.mode !== 'focus'}
 									aria-hidden="true"
 								></span>
-								<span>{active ? active.topicLabel : modeLabel}</span>
+								<span>{active?.questionKey ? active.topicLabel : modeLabel}</span>
 							</div>
-							<div class="pf-panel-title" title={active?.taskLabel ?? 'Take a breath and focus'}>
-								{active ? active.taskLabel : 'General study session'}
-							</div>
+							<button
+								type="button"
+								class="pf-cat-trigger"
+								aria-haspopup="listbox"
+								aria-expanded={categoryMenuOpen}
+								title={active?.questionKey
+									? `${active.taskLabel} · click to change category`
+									: 'Select focus category'}
+								onclick={() => (categoryMenuOpen = !categoryMenuOpen)}
+							>
+								<span
+									class="pf-cat-dot"
+									style={`background:${selectedCategory.color};`}
+									aria-hidden="true"
+								></span>
+								<span class="pf-cat-label">
+									{active?.questionKey ? active.taskLabel : selectedCategory.label}
+								</span>
+								<svg
+									class="pf-cat-caret"
+									class:is-open={categoryMenuOpen}
+									viewBox="0 0 16 16"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="1.8"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+									aria-hidden="true"
+								>
+									<path d="M4 6l4 4 4-4" />
+								</svg>
+							</button>
+							{#if categoryMenuOpen}
+								<div class="pf-cat-menu" role="listbox" aria-label="Focus categories">
+									{#each FOCUS_CATEGORIES as cat (cat.id)}
+										<button
+											type="button"
+											role="option"
+											class="pf-cat-option"
+											class:is-selected={selectedCategory.id === cat.id}
+											aria-selected={selectedCategory.id === cat.id}
+											onclick={() => {
+												focusStore.selectCategory(cat.id);
+												categoryMenuOpen = false;
+											}}
+										>
+											<span
+												class="pf-cat-dot"
+												style={`background:${cat.color};`}
+												aria-hidden="true"
+											></span>
+											<span>{cat.label}</span>
+											{#if selectedCategory.id === cat.id}
+												<svg
+													class="pf-cat-check"
+													viewBox="0 0 16 16"
+													fill="none"
+													stroke="currentColor"
+													stroke-width="2"
+													stroke-linecap="round"
+													stroke-linejoin="round"
+													aria-hidden="true"
+												>
+													<path d="M3.5 8.5l3 3 6-6.5" />
+												</svg>
+											{/if}
+										</button>
+									{/each}
+								</div>
+							{/if}
 						</div>
 					{/if}
 
@@ -594,14 +682,6 @@
 						{/if}
 					</div>
 				{/if}
-
-				<footer class="pf-panel-foot">
-					<span class="pf-foot-note">
-						{focusStore.focusSessionsOnly.length} focus
-						{focusStore.focusSessionsOnly.length === 1 ? 'session' : 'sessions'}
-					</span>
-					<span class="pf-foot-total">{totalFocusLabel}</span>
-				</footer>
 			</div>
 		{/if}
 	</aside>
@@ -834,7 +914,7 @@
 
 	.pf-panel-head {
 		position: relative;
-		z-index: 1;
+		z-index: 50;
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
@@ -855,16 +935,6 @@
 		color: var(--pf-muted);
 		text-transform: uppercase;
 		letter-spacing: 0.16em;
-	}
-
-	.pf-panel-title {
-		margin-top: 0.2rem;
-		font-size: 0.84rem;
-		font-weight: 500;
-		color: var(--pf-text);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
 	}
 
 	.pf-back-btn {
@@ -1400,29 +1470,6 @@
 		color: #ef4444;
 	}
 
-	/* Footer */
-	.pf-panel-foot {
-		position: relative;
-		z-index: 1;
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.5rem;
-		padding: 0.65rem 1.05rem;
-		border-top: 0.5px solid var(--pf-border);
-		font-size: 0.7rem;
-	}
-
-	.pf-foot-note {
-		color: var(--pf-muted);
-	}
-
-	.pf-foot-total {
-		font-family: var(--os-font-mono, ui-monospace, monospace);
-		font-weight: 600;
-		color: var(--pf-text);
-	}
-
 	/* Conflict modal */
 	dialog.pf-conflict-dialog {
 		--pf-bg: linear-gradient(
@@ -1542,6 +1589,118 @@
 		background-color: rgba(8, 4, 18, 0.68);
 	}
 
+	.pf-panel-context {
+		position: relative;
+	}
+
+	.pf-cat-trigger {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.42rem;
+		max-width: 100%;
+		margin-top: 0.14rem;
+		padding: 0.22rem 0.5rem 0.22rem 0.42rem;
+		border-radius: 999px;
+		border: 0.5px solid var(--pf-border);
+		background: var(--pf-subtle);
+		color: var(--pf-text);
+		font-size: 0.78rem;
+		font-weight: 600;
+		line-height: 1.2;
+		cursor: pointer;
+		transition: border-color 140ms ease, background 140ms ease;
+	}
+
+	.pf-cat-trigger:hover {
+		border-color: color-mix(in srgb, var(--pf-accent) 45%, var(--pf-border));
+	}
+
+	.pf-cat-label {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.pf-cat-dot {
+		flex-shrink: 0;
+		width: 0.48rem;
+		height: 0.48rem;
+		border-radius: 999px;
+	}
+
+	.pf-cat-caret {
+		flex-shrink: 0;
+		width: 0.75rem;
+		height: 0.75rem;
+		color: var(--pf-muted);
+		transition: transform 140ms ease;
+	}
+
+	.pf-cat-caret.is-open {
+		transform: rotate(180deg);
+	}
+
+	.pf-cat-menu {
+		position: absolute;
+		top: calc(100% + 0.38rem);
+		left: 0;
+		z-index: 60;
+		min-width: 12.75rem;
+		padding: 0.36rem;
+		border-radius: 0.85rem;
+		border: 1px solid rgba(255, 255, 255, 0.14);
+		background: rgba(14, 18, 28, 0.96);
+		box-shadow: 0 18px 42px rgba(0, 0, 0, 0.62);
+		backdrop-filter: blur(22px) saturate(1.4);
+		-webkit-backdrop-filter: blur(22px) saturate(1.4);
+		display: flex;
+		flex-direction: column;
+		gap: 0.12rem;
+	}
+
+	.pf-dock[data-theme='light'] .pf-cat-menu {
+		background: rgba(255, 255, 255, 0.95);
+		box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16);
+	}
+
+	.pf-dock[data-theme='vice'] .pf-cat-menu {
+		background: rgba(20, 12, 40, 0.95);
+		border-color: rgba(255, 61, 154, 0.32);
+	}
+
+	.pf-cat-option {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		width: 100%;
+		padding: 0.42rem 0.58rem;
+		border: 0;
+		border-radius: 0.55rem;
+		background: transparent;
+		color: var(--pf-text);
+		font-size: 0.76rem;
+		font-weight: 500;
+		text-align: left;
+		cursor: pointer;
+		transition: background 120ms ease;
+	}
+
+	.pf-cat-option:hover,
+	.pf-cat-option.is-selected {
+		background: var(--pf-subtle);
+	}
+
+	.pf-cat-option.is-selected {
+		font-weight: 600;
+	}
+
+	.pf-cat-check {
+		margin-left: auto;
+		width: 0.8rem;
+		height: 0.8rem;
+		color: var(--pf-accent);
+	}
+
 	@media (prefers-reduced-motion: reduce) {
 		dialog.pf-conflict-dialog,
 		dialog.pf-conflict-dialog::backdrop {
@@ -1572,6 +1731,118 @@
 		flex-wrap: wrap;
 		justify-content: flex-end;
 		gap: 0.5rem;
+	}
+
+	.pf-panel-context {
+		position: relative;
+	}
+
+	.pf-cat-trigger {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.42rem;
+		max-width: 100%;
+		margin-top: 0.14rem;
+		padding: 0.22rem 0.5rem 0.22rem 0.42rem;
+		border-radius: 999px;
+		border: 0.5px solid var(--pf-border);
+		background: var(--pf-subtle);
+		color: var(--pf-text);
+		font-size: 0.78rem;
+		font-weight: 600;
+		line-height: 1.2;
+		cursor: pointer;
+		transition: border-color 140ms ease, background 140ms ease;
+	}
+
+	.pf-cat-trigger:hover {
+		border-color: color-mix(in srgb, var(--pf-accent) 45%, var(--pf-border));
+	}
+
+	.pf-cat-label {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.pf-cat-dot {
+		flex-shrink: 0;
+		width: 0.48rem;
+		height: 0.48rem;
+		border-radius: 999px;
+	}
+
+	.pf-cat-caret {
+		flex-shrink: 0;
+		width: 0.75rem;
+		height: 0.75rem;
+		color: var(--pf-muted);
+		transition: transform 140ms ease;
+	}
+
+	.pf-cat-caret.is-open {
+		transform: rotate(180deg);
+	}
+
+	.pf-cat-menu {
+		position: absolute;
+		top: calc(100% + 0.38rem);
+		left: 0;
+		z-index: 60;
+		min-width: 12.75rem;
+		padding: 0.36rem;
+		border-radius: 0.85rem;
+		border: 1px solid rgba(255, 255, 255, 0.14);
+		background: rgba(14, 18, 28, 0.96);
+		box-shadow: 0 18px 42px rgba(0, 0, 0, 0.62);
+		backdrop-filter: blur(22px) saturate(1.4);
+		-webkit-backdrop-filter: blur(22px) saturate(1.4);
+		display: flex;
+		flex-direction: column;
+		gap: 0.12rem;
+	}
+
+	.pf-dock[data-theme='light'] .pf-cat-menu {
+		background: rgba(255, 255, 255, 0.95);
+		box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16);
+	}
+
+	.pf-dock[data-theme='vice'] .pf-cat-menu {
+		background: rgba(20, 12, 40, 0.95);
+		border-color: rgba(255, 61, 154, 0.32);
+	}
+
+	.pf-cat-option {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		width: 100%;
+		padding: 0.42rem 0.58rem;
+		border: 0;
+		border-radius: 0.55rem;
+		background: transparent;
+		color: var(--pf-text);
+		font-size: 0.76rem;
+		font-weight: 500;
+		text-align: left;
+		cursor: pointer;
+		transition: background 120ms ease;
+	}
+
+	.pf-cat-option:hover,
+	.pf-cat-option.is-selected {
+		background: var(--pf-subtle);
+	}
+
+	.pf-cat-option.is-selected {
+		font-weight: 600;
+	}
+
+	.pf-cat-check {
+		margin-left: auto;
+		width: 0.8rem;
+		height: 0.8rem;
+		color: var(--pf-accent);
 	}
 
 	@media (prefers-reduced-motion: reduce) {

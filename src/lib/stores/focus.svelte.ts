@@ -14,9 +14,12 @@ import {
 	clampFocusMinutes,
 	clampLongBreakMinutes,
 	computeSessionQuality,
+	FOCUS_CATEGORIES,
 	formatCountdown,
 	isPomodoroAccent,
 	isPomodoroSurface,
+	resolveFocusCategory,
+	type FocusCategoryOption,
 	type PomodoroAccent,
 	type PomodoroSurface,
 	type PrepinFocusContext,
@@ -92,6 +95,7 @@ class FocusStore {
 
 	activeContext = $state<PrepinFocusContext | null>(null);
 	pendingContext = $state<PrepinFocusContext | null>(null);
+	selectedCategoryId = $state<string>('general');
 
 	dockVisible = $state(false);
 	dockExpanded = $state(false);
@@ -151,6 +155,13 @@ class FocusStore {
 
 	readonly formattedRemaining = $derived(formatCountdown(this.remainingMs));
 	readonly conflictModalOpen = $derived(this.pendingContext !== null);
+
+	readonly selectedCategory = $derived<FocusCategoryOption>(
+		resolveFocusCategory(
+			this.activeContext?.topicId ?? this.selectedCategoryId,
+			this.activeContext?.trackGroup
+		)
+	);
 
 	readonly hasActiveOrPausedWork = $derived(
 		Boolean(this.activeContext && (this.isActive || this.elapsedMs >= 1000))
@@ -462,10 +473,51 @@ class FocusStore {
 		}
 	}
 
+	selectCategory(categoryId: string): void {
+		const cat = FOCUS_CATEGORIES.find((c) => c.id === categoryId) ?? FOCUS_CATEGORIES[0];
+		this.selectedCategoryId = cat.id;
+		const isGeneric =
+			!this.activeContext ||
+			(!this.activeContext.questionKey && this.activeContext.taskId.startsWith('category:'));
+		if (isGeneric) {
+			this.activeContext = {
+				source: 'prepin',
+				trackGroup: cat.trackGroup,
+				topicId: cat.id,
+				topicLabel: cat.label,
+				taskId: `category:${cat.id}`,
+				taskKind: 'roadmap-task',
+				taskLabel: cat.label
+			};
+		} else if (this.activeContext) {
+			this.activeContext = {
+				...this.activeContext,
+				trackGroup: cat.trackGroup,
+				topicId: cat.id,
+				topicLabel: cat.label
+			};
+		}
+		this.persistActiveState();
+		trackEvent('focus_category_selected', { category_id: cat.id, category_label: cat.label });
+	}
+
 	startTimer(): void {
 		if (this.isActive) return;
 		const now = Date.now();
 		this.tickNow = now;
+
+		if (!this.activeContext) {
+			const cat = FOCUS_CATEGORIES.find((c) => c.id === this.selectedCategoryId) ?? FOCUS_CATEGORIES[0];
+			this.activeContext = {
+				source: 'prepin',
+				trackGroup: cat.trackGroup,
+				topicId: cat.id,
+				topicLabel: cat.label,
+				taskId: `category:${cat.id}`,
+				taskKind: 'roadmap-task',
+				taskLabel: cat.label
+			};
+		}
 
 		if (this.entry && this.entry.startedAt === null && this.entry.completedAt === null) {
 			// Resume existing paused countdown from exact remaining duration

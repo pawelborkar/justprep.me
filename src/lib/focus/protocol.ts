@@ -15,6 +15,60 @@ export type PomodoroAccent = 'rose' | 'blue' | 'emerald' | 'amber';
 export type PomodoroSurface = 'transparent' | 'glass' | 'solid';
 export type PomodoroTheme = 'dark' | 'light';
 
+export interface FocusCategoryOption {
+	id: string;
+	label: string;
+	color: string;
+	trackGroup: TrackGroup;
+}
+
+export const FOCUS_CATEGORIES: FocusCategoryOption[] = [
+	{ id: 'general', label: 'General Study', color: '#94a3b8', trackGroup: 'frontend' },
+	{ id: 'dsa', label: 'DSA & Algorithms', color: '#f59e0b', trackGroup: 'dsa' },
+	{ id: 'javascript', label: 'JavaScript', color: '#fde047', trackGroup: 'frontend' },
+	{ id: 'frontend', label: 'Frontend', color: '#38bdf8', trackGroup: 'frontend' },
+	{ id: 'react', label: 'React', color: '#22d3ee', trackGroup: 'frontend' },
+	{ id: 'backend', label: 'Backend & Databases', color: '#34d399', trackGroup: 'backend' },
+	{ id: 'ai', label: 'Applied AI & RAG', color: '#c084fc', trackGroup: 'ai-systems' },
+	{ id: 'system-design', label: 'System Design', color: '#fb7185', trackGroup: 'ai-systems' }
+];
+
+export function resolveFocusCategory(
+	topicId?: string | null,
+	trackGroup?: TrackGroup | null
+): FocusCategoryOption {
+	const byId = (id: string) => FOCUS_CATEGORIES.find((c) => c.id === id) ?? FOCUS_CATEGORIES[0];
+	if (topicId) {
+		const exact = FOCUS_CATEGORIES.find((c) => c.id === topicId);
+		if (exact) return exact;
+		const lower = topicId.toLowerCase();
+		if (lower.includes('dsa') || lower.includes('blind') || lower.includes('neet')) {
+			return byId('dsa');
+		}
+		if (lower.includes('system')) return byId('system-design');
+		if (lower.includes('ai') || lower.includes('rag')) return byId('ai');
+		if (
+			lower.includes('python') ||
+			lower.includes('postgres') ||
+			lower.includes('database') ||
+			lower.includes('backend')
+		) {
+			return byId('backend');
+		}
+		if (lower.includes('react')) return byId('react');
+		if (lower.includes('javascript') || lower === 'js' || lower.startsWith('js-')) {
+			return byId('javascript');
+		}
+		if (lower.includes('front') || lower.includes('machine')) {
+			return byId('frontend');
+		}
+	}
+	if (trackGroup === 'dsa') return byId('dsa');
+	if (trackGroup === 'backend') return byId('backend');
+	if (trackGroup === 'ai-systems') return byId('ai');
+	return byId('general');
+}
+
 export interface PomodoroEmbedConfig {
 	theme: PomodoroTheme;
 	accent: PomodoroAccent;

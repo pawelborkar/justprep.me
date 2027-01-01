@@ -801,7 +801,7 @@
 			case 'done':
 				return status === 'done' || status === 'todo';
 			case 'problem':
-				return search.trim().length > 0;
+				return search.trim().length > 0 || dsaPattern !== 'all';
 			case 'pattern':
 				return dsaPattern !== 'all';
 			case 'difficulty':
@@ -1215,7 +1215,7 @@
 		</nav>
 	{/snippet}
 
-	{#snippet children({ openReviewDialog, openNotesDrawer, openSettingsModal, activeNoteKey })}
+	{#snippet children({ openReviewDialog, openNotesDrawer, activeNoteKey })}
 		<!-- TOP HEADER BAR (.glass-surface) -->
 		<header class="glass-surface wb-header-bar">
 			<div class="wb-header-left">
@@ -1273,29 +1273,35 @@
 						<span>Practice next</span>
 					</button>
 				{/if}
-				<button
-					type="button"
-					class="wb-appearance-btn"
-					onclick={openSettingsModal}
-					title="Open Appearance & Settings"
-				>
-					<svg
-						class="wb-settings-ico"
-						width="14"
-						height="14"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="2"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						aria-hidden="true"
+				{#if isDsaView && !inQueue}
+					<div
+						class="eq-platform-dock"
+						role="group"
+						aria-label="External problem platform"
+						title="Choose where exercise title links open"
 					>
-						<circle cx="12" cy="12" r="3"></circle>
-						<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-					</svg>
-					<span>Appearance</span>
-				</button>
+						<button
+							type="button"
+							class="eq-platform-btn"
+							class:is-leetcode={appearanceStore.linkPlatform === 'leetcode'}
+							aria-pressed={appearanceStore.linkPlatform === 'leetcode'}
+							onclick={() => setLinkPlatform('leetcode')}
+						>
+							<span class="eq-dot eq-dot--amber" aria-hidden="true"></span>
+							<span>LeetCode</span>
+						</button>
+						<button
+							type="button"
+							class="eq-platform-btn"
+							class:is-neetcode={appearanceStore.linkPlatform === 'neetcode'}
+							aria-pressed={appearanceStore.linkPlatform === 'neetcode'}
+							onclick={() => setLinkPlatform('neetcode')}
+						>
+							<span class="eq-dot eq-dot--emerald" aria-hidden="true"></span>
+							<span>NeetCode</span>
+						</button>
+					</div>
+				{/if}
 			</div>
 		</header>
 
@@ -2310,53 +2316,7 @@
 													<span class="eq-sort-arrow is-idle" aria-hidden="true">↕</span>
 												{/if}
 											</button>
-											<button
-												type="button"
-												class="eq-th-filter"
-												class:is-active={isColFiltered('done') || openColFilter === 'done'}
-												aria-label="Filter Done column"
-												aria-expanded={openColFilter === 'done'}
-												onclick={(e) => toggleColFilter('done', e)}
-											>
-												▽
-											</button>
 										</div>
-										{#if openColFilter === 'done'}
-											<!-- svelte-ignore a11y_click_events_have_key_events -->
-											<!-- svelte-ignore a11y_no_static_element_interactions -->
-											<div class="glass-elevated eq-col-popover" onclick={(e) => e.stopPropagation()}>
-												<button
-													type="button"
-													class="eq-col-opt"
-													class:is-selected={status !== 'done' && status !== 'todo'}
-													onclick={() => {
-														if (status === 'done' || status === 'todo') status = 'all';
-														openColFilter = null;
-														scheduleFilterTracking();
-													}}
-												>All exercises</button>
-												<button
-													type="button"
-													class="eq-col-opt"
-													class:is-selected={status === 'todo'}
-													onclick={() => {
-														status = status === 'todo' ? 'all' : 'todo';
-														openColFilter = null;
-														scheduleFilterTracking();
-													}}
-												>To do only</button>
-												<button
-													type="button"
-													class="eq-col-opt"
-													class:is-selected={status === 'done'}
-													onclick={() => {
-														status = status === 'done' ? 'all' : 'done';
-														openColFilter = null;
-														scheduleFilterTracking();
-													}}
-												>Completed only</button>
-											</div>
-										{/if}
 									</th>
 
 									<th>
@@ -2377,104 +2337,7 @@
 													<span class="eq-sort-arrow is-idle" aria-hidden="true">↕</span>
 												{/if}
 											</button>
-											<button
-												type="button"
-												class="eq-th-filter"
-												class:is-active={isColFiltered('problem') || openColFilter === 'problem'}
-												aria-label="Filter Problem column"
-												aria-expanded={openColFilter === 'problem'}
-												onclick={(e) => toggleColFilter('problem', e)}
-											>
-												▽
-											</button>
 										</div>
-										{#if openColFilter === 'problem'}
-											<!-- svelte-ignore a11y_click_events_have_key_events -->
-											<!-- svelte-ignore a11y_no_static_element_interactions -->
-											<div class="glass-elevated eq-col-popover eq-col-popover--wide" onclick={(e) => e.stopPropagation()}>
-												<input
-													type="search"
-													class="eq-col-search"
-													bind:value={search}
-													placeholder="Filter problem title or topic…"
-													aria-label="Filter problem text"
-													oninput={() => scheduleFilterTracking()}
-												/>
-												{#if search.trim()}
-													<button
-														type="button"
-														class="eq-col-opt"
-														onclick={() => {
-															search = '';
-															openColFilter = null;
-															scheduleFilterTracking();
-														}}
-													>Clear text filter</button>
-												{/if}
-											</div>
-										{/if}
-									</th>
-
-									<th>
-										<div class="eq-th-inner">
-											<button
-												type="button"
-												class="eq-th-sort"
-												class:is-sorted={Boolean(colSortDir('pattern'))}
-												onclick={() => toggleColumnSort('pattern')}
-												title="Sort by Pattern (A–Z / Z–A)"
-											>
-												<span>Pattern</span>
-												{#if colSortDir('pattern') === 'asc'}
-													<span class="eq-sort-arrow" aria-hidden="true">↑</span>
-												{:else if colSortDir('pattern') === 'desc'}
-													<span class="eq-sort-arrow" aria-hidden="true">↓</span>
-												{:else}
-													<span class="eq-sort-arrow is-idle" aria-hidden="true">↕</span>
-												{/if}
-											</button>
-											<button
-												type="button"
-												class="eq-th-filter"
-												class:is-active={isColFiltered('pattern') || openColFilter === 'pattern'}
-												aria-label="Filter Pattern column"
-												aria-expanded={openColFilter === 'pattern'}
-												onclick={(e) => toggleColFilter('pattern', e)}
-											>
-												▽
-											</button>
-										</div>
-										{#if openColFilter === 'pattern'}
-											<!-- svelte-ignore a11y_click_events_have_key_events -->
-											<!-- svelte-ignore a11y_no_static_element_interactions -->
-											<div class="glass-elevated eq-col-popover eq-col-popover--scroll" onclick={(e) => e.stopPropagation()}>
-												<button
-													type="button"
-													class="eq-col-opt"
-													class:is-selected={dsaPattern === 'all'}
-													onclick={() => {
-														dsaPattern = 'all';
-														openColFilter = null;
-														scheduleFilterTracking();
-													}}
-												>All patterns</button>
-												{#each dsaFilterOptions.patterns as [pat, count]}
-													<button
-														type="button"
-														class="eq-col-opt"
-														class:is-selected={dsaPattern === pat}
-														onclick={() => {
-															dsaPattern = dsaPattern === pat ? 'all' : pat;
-															openColFilter = null;
-															scheduleFilterTracking();
-														}}
-													>
-														<span>{pat}</span>
-														<span class="eq-col-count">{count}</span>
-													</button>
-												{/each}
-											</div>
-										{/if}
 									</th>
 
 									<th>
@@ -2495,35 +2358,7 @@
 													<span class="eq-sort-arrow is-idle" aria-hidden="true">↕</span>
 												{/if}
 											</button>
-											<button
-												type="button"
-												class="eq-th-filter"
-												class:is-active={isColFiltered('difficulty') || openColFilter === 'difficulty'}
-												aria-label="Filter Difficulty column"
-												aria-expanded={openColFilter === 'difficulty'}
-												onclick={(e) => toggleColFilter('difficulty', e)}
-											>
-												▽
-											</button>
 										</div>
-										{#if openColFilter === 'difficulty'}
-											<!-- svelte-ignore a11y_click_events_have_key_events -->
-											<!-- svelte-ignore a11y_no_static_element_interactions -->
-											<div class="glass-elevated eq-col-popover" onclick={(e) => e.stopPropagation()}>
-												{#each ['all', 'Easy', 'Medium', 'Hard'] as opt}
-													<button
-														type="button"
-														class="eq-col-opt"
-														class:is-selected={difficulty === opt}
-														onclick={() => {
-															difficulty = opt as DifficultyFilter;
-															openColFilter = null;
-															scheduleFilterTracking();
-														}}
-													>{opt === 'all' ? 'All difficulties' : opt}</button>
-												{/each}
-											</div>
-										{/if}
 									</th>
 
 									<th>
@@ -2544,42 +2379,7 @@
 													<span class="eq-sort-arrow is-idle" aria-hidden="true">↕</span>
 												{/if}
 											</button>
-											<button
-												type="button"
-												class="eq-th-filter"
-												class:is-active={isColFiltered('frequency') || openColFilter === 'frequency'}
-												aria-label="Filter Frequency column"
-												aria-expanded={openColFilter === 'frequency'}
-												onclick={(e) => toggleColFilter('frequency', e)}
-											>
-												▽
-											</button>
 										</div>
-										{#if openColFilter === 'frequency'}
-											<!-- svelte-ignore a11y_click_events_have_key_events -->
-											<!-- svelte-ignore a11y_no_static_element_interactions -->
-											<div class="glass-elevated eq-col-popover" onclick={(e) => e.stopPropagation()}>
-												{#each [
-													['all', 'All frequencies'],
-													['5', '5★ Very high'],
-													['4+', '4–5★ Essentials'],
-													['3+', '3–5★ Medium+'],
-													['2', '2★ Low-Med'],
-													['1', '1★ Niche']
-												] as [val, label]}
-													<button
-														type="button"
-														class="eq-col-opt"
-														class:is-selected={dsaFreq === val}
-														onclick={() => {
-															dsaFreq = val;
-															openColFilter = null;
-															scheduleFilterTracking();
-														}}
-													>{label}</button>
-												{/each}
-											</div>
-										{/if}
 									</th>
 
 									<th style="text-align:center; width:92px;">
@@ -2600,53 +2400,7 @@
 													<span class="eq-sort-arrow is-idle" aria-hidden="true">↕</span>
 												{/if}
 											</button>
-											<button
-												type="button"
-												class="eq-th-filter"
-												class:is-active={isColFiltered('notes') || openColFilter === 'notes'}
-												aria-label="Filter Notes column"
-												aria-expanded={openColFilter === 'notes'}
-												onclick={(e) => toggleColFilter('notes', e)}
-											>
-												▽
-											</button>
 										</div>
-										{#if openColFilter === 'notes'}
-											<!-- svelte-ignore a11y_click_events_have_key_events -->
-											<!-- svelte-ignore a11y_no_static_element_interactions -->
-											<div class="glass-elevated eq-col-popover eq-col-popover--right" onclick={(e) => e.stopPropagation()}>
-												<button
-													type="button"
-													class="eq-col-opt"
-													class:is-selected={notesFilter === 'all'}
-													onclick={() => {
-														notesFilter = 'all';
-														openColFilter = null;
-														scheduleFilterTracking();
-													}}
-												>All notes</button>
-												<button
-													type="button"
-													class="eq-col-opt"
-													class:is-selected={notesFilter === 'with'}
-													onclick={() => {
-														notesFilter = notesFilter === 'with' ? 'all' : 'with';
-														openColFilter = null;
-														scheduleFilterTracking();
-													}}
-												>Has notes</button>
-												<button
-													type="button"
-													class="eq-col-opt"
-													class:is-selected={notesFilter === 'without'}
-													onclick={() => {
-														notesFilter = notesFilter === 'without' ? 'all' : 'without';
-														openColFilter = null;
-														scheduleFilterTracking();
-													}}
-												>No notes</button>
-											</div>
-										{/if}
 									</th>
 
 									<th>
@@ -2667,49 +2421,14 @@
 													<span class="eq-sort-arrow is-idle" aria-hidden="true">↕</span>
 												{/if}
 											</button>
-											<button
-												type="button"
-												class="eq-th-filter"
-												class:is-active={isColFiltered('status') || openColFilter === 'status'}
-												aria-label="Filter Status column"
-												aria-expanded={openColFilter === 'status'}
-												onclick={(e) => toggleColFilter('status', e)}
-											>
-												▽
-											</button>
 										</div>
-										{#if openColFilter === 'status'}
-											<!-- svelte-ignore a11y_click_events_have_key_events -->
-											<!-- svelte-ignore a11y_no_static_element_interactions -->
-											<div class="glass-elevated eq-col-popover eq-col-popover--right" onclick={(e) => e.stopPropagation()}>
-												{#each [
-													['all', 'All status'],
-													['due', 'Due for review'],
-													['srs', 'In Daily Review'],
-													['todo', 'To do'],
-													['done', 'Completed'],
-													['notes', 'Has notes']
-												] as [val, label]}
-													<button
-														type="button"
-														class="eq-col-opt"
-														class:is-selected={status === val}
-														onclick={() => {
-															status = val as typeof status;
-															openColFilter = null;
-															scheduleFilterTracking();
-														}}
-													>{label}</button>
-												{/each}
-											</div>
-										{/if}
 									</th>
 								</tr>
 							</thead>
 							<tbody>
 								{#if flatTableRows.length === 0}
 									<tr>
-										<td colspan="7" class="eq-empty-cell">
+										<td colspan="6" class="eq-empty-cell">
 											No exercises match this filter right now.
 											<button
 												type="button"
@@ -2795,11 +2514,8 @@
 															</svg>
 														</a>
 													</div>
+													<div class="eq-problem-sub">{item.pattern || mod.name}</div>
 												</div>
-											</td>
-
-											<td class="eq-cell eq-cell--pattern">
-												{item.pattern || mod.name}
 											</td>
 
 											<td class="eq-cell eq-cell--diff">
@@ -2886,7 +2602,7 @@
 															{dueStatus.label}
 														</button>
 													{:else if isRecommended}
-														<span class="eq-status-pill eq-status-pill--rec">Recommended next</span>
+														<span class="eq-status-pill eq-status-pill--rec">Up next</span>
 													{:else if completed}
 														<span class="eq-status-text--done">Completed</span>
 													{:else}
@@ -2934,7 +2650,7 @@
 												? patternEntryBySlug(guide.patternPlaybook.patternHubSlug)
 												: undefined}
 											<tr class="eq-accordion-row" id={`eq-guide-${item.id}`}>
-												<td colspan="7" class="eq-accordion-cell">
+												<td colspan="6" class="eq-accordion-cell">
 													<div class="eq-accordion-panel">
 														{@render customGuideGrid(guide, item, true)}
 
@@ -3786,39 +3502,6 @@
 	{/snippet}
 
 	{#snippet overlay()}
-		{#if isDsaView && !inQueue}
-			<aside
-				class="eq-platform-dock"
-				class:is-dock-collapsed={focusStore.dockVisible && !focusStore.dockExpanded}
-				class:is-dock-expanded={focusStore.dockVisible && focusStore.dockExpanded}
-				aria-label="External problem platform"
-				title="Choose where exercise title links open"
-			>
-				<span class="eq-platform-lbl">Open on:</span>
-				<div class="eq-platform-pill" role="group" aria-label="External problem platform">
-					<button
-						type="button"
-						class="eq-platform-btn"
-						class:is-leetcode={appearanceStore.linkPlatform === 'leetcode'}
-						aria-pressed={appearanceStore.linkPlatform === 'leetcode'}
-						onclick={() => setLinkPlatform('leetcode')}
-					>
-						<span class="eq-dot eq-dot--amber" aria-hidden="true"></span>
-						<span>LeetCode</span>
-					</button>
-					<button
-						type="button"
-						class="eq-platform-btn"
-						class:is-neetcode={appearanceStore.linkPlatform === 'neetcode'}
-						aria-pressed={appearanceStore.linkPlatform === 'neetcode'}
-						onclick={() => setLinkPlatform('neetcode')}
-					>
-						<span class="eq-dot eq-dot--emerald" aria-hidden="true"></span>
-						<span>NeetCode</span>
-					</button>
-				</div>
-			</aside>
-		{/if}
 		{#if hmTooltip.visible}
 			{@const keys = roadmapStore.activity[hmTooltip.dateStr] || []}
 			<div

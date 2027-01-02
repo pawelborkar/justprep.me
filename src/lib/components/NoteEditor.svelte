@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, onMount, tick } from 'svelte';
+	import { onDestroy, onMount, tick, type Snippet } from 'svelte';
 	import { trackEvent } from '$lib/analytics/posthog';
 	import type { NoteScope } from '$lib/db/dexie';
 	import {
@@ -38,6 +38,8 @@
 		expanded?: boolean;
 		onToggleExpand?: () => void;
 		onPopOut?: () => void;
+		headerLeading?: Snippet;
+		headerTrailing?: Snippet;
 	}
 
 	let {
@@ -53,8 +55,12 @@
 		autoFocus = false,
 		expanded = false,
 		onToggleExpand,
-		onPopOut
+		onPopOut,
+		headerLeading,
+		headerTrailing
 	}: Props = $props();
+
+	const isUnifiedDrawer = $derived(variant === 'drawer' && Boolean(headerLeading || headerTrailing));
 
 	const instanceId = $props.id();
 
@@ -483,7 +489,13 @@
 		</div>
 	{/if}
 
-	<div class="os-note-toolbar-row">
+	<div class="os-note-toolbar-row" class:os-note-toolbar-row--unified={isUnifiedDrawer}>
+		{#if isUnifiedDrawer && headerLeading}
+			<div class="os-note-toolbar-leading">
+				{@render headerLeading()}
+			</div>
+			<span class="os-note-toolbar-sep" aria-hidden="true"></span>
+		{/if}
 		<div
 			bind:this={toolbarEl}
 			class="os-md-toolbar"
@@ -546,62 +558,66 @@
 						<circle cx="4.5" cy="18" r="1.1" fill="currentColor" stroke="none" />
 					</svg>
 				</button>
-				<button
-					type="button"
-					class="os-md-tool"
-					tabindex={toolbarActiveIndex === 4 ? 0 : -1}
-					title="Numbered list"
-					aria-label="Numbered list"
-					onfocus={() => (toolbarActiveIndex = 4)}
-					onclick={() => runFormat('ordered-list')}
-				>
-					<svg class="os-note-ico" viewBox="0 0 24 24" aria-hidden="true">
-						<path d="M10 6h10M10 12h10M10 18h10M4 5h1.5v4M3.5 9h3M3.5 14a1.5 1.5 0 0 1 2.8.8c0 1-2.8 2-2.8 3.2h3" />
-					</svg>
-				</button>
-				<button
-					type="button"
-					class="os-md-tool"
-					tabindex={toolbarActiveIndex === 5 ? 0 : -1}
-					title="Task checklist"
-					aria-label="Checklist"
-					onfocus={() => (toolbarActiveIndex = 5)}
-					onclick={() => runFormat('checklist')}
-				>
-					<svg class="os-note-ico" viewBox="0 0 24 24" aria-hidden="true">
-						<path d="m3.5 7 1.8 1.8L8.5 5.5M12 7h8.5M3.5 14.5l1.8 1.8 3.2-3.3M12 15h8.5" />
-					</svg>
-				</button>
-				<button
-					type="button"
-					class="os-md-tool"
-					tabindex={toolbarActiveIndex === 6 ? 0 : -1}
-					title="Blockquote"
-					aria-label="Blockquote"
-					onfocus={() => (toolbarActiveIndex = 6)}
-					onclick={() => runFormat('quote')}
-				>
-					<svg class="os-note-ico" viewBox="0 0 24 24" aria-hidden="true">
-						<path d="M10 11H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v6c0 2.5-1.5 4.2-4 5M19 11h-4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v6c0 2.5-1.5 4.2-4 5" />
-					</svg>
-				</button>
+				{#if !isUnifiedDrawer}
+					<button
+						type="button"
+						class="os-md-tool"
+						tabindex={toolbarActiveIndex === 4 ? 0 : -1}
+						title="Numbered list"
+						aria-label="Numbered list"
+						onfocus={() => (toolbarActiveIndex = 4)}
+						onclick={() => runFormat('ordered-list')}
+					>
+						<svg class="os-note-ico" viewBox="0 0 24 24" aria-hidden="true">
+							<path d="M10 6h10M10 12h10M10 18h10M4 5h1.5v4M3.5 9h3M3.5 14a1.5 1.5 0 0 1 2.8.8c0 1-2.8 2-2.8 3.2h3" />
+						</svg>
+					</button>
+					<button
+						type="button"
+						class="os-md-tool"
+						tabindex={toolbarActiveIndex === 5 ? 0 : -1}
+						title="Task checklist"
+						aria-label="Checklist"
+						onfocus={() => (toolbarActiveIndex = 5)}
+						onclick={() => runFormat('checklist')}
+					>
+						<svg class="os-note-ico" viewBox="0 0 24 24" aria-hidden="true">
+							<path d="m3.5 7 1.8 1.8L8.5 5.5M12 7h8.5M3.5 14.5l1.8 1.8 3.2-3.3M12 15h8.5" />
+						</svg>
+					</button>
+					<button
+						type="button"
+						class="os-md-tool"
+						tabindex={toolbarActiveIndex === 6 ? 0 : -1}
+						title="Blockquote"
+						aria-label="Blockquote"
+						onfocus={() => (toolbarActiveIndex = 6)}
+						onclick={() => runFormat('quote')}
+					>
+						<svg class="os-note-ico" viewBox="0 0 24 24" aria-hidden="true">
+							<path d="M10 11H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v6c0 2.5-1.5 4.2-4 5M19 11h-4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v6c0 2.5-1.5 4.2-4 5" />
+						</svg>
+					</button>
+				{/if}
 			</div>
 
 			<div class="os-md-toolbar-group" role="group" aria-label="Links, code, and tables">
-				<button
-					type="button"
-					class="os-md-tool"
-					tabindex={toolbarActiveIndex === 7 ? 0 : -1}
-					title="Insert link"
-					aria-label="Insert link"
-					onfocus={() => (toolbarActiveIndex = 7)}
-					onclick={() => runFormat('link')}
-				>
-					<svg class="os-note-ico" viewBox="0 0 24 24" aria-hidden="true">
-						<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-						<path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-					</svg>
-				</button>
+				{#if !isUnifiedDrawer}
+					<button
+						type="button"
+						class="os-md-tool"
+						tabindex={toolbarActiveIndex === 7 ? 0 : -1}
+						title="Insert link"
+						aria-label="Insert link"
+						onfocus={() => (toolbarActiveIndex = 7)}
+						onclick={() => runFormat('link')}
+					>
+						<svg class="os-note-ico" viewBox="0 0 24 24" aria-hidden="true">
+							<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+							<path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+						</svg>
+					</button>
+				{/if}
 				<button
 					type="button"
 					class="os-md-tool"
@@ -628,27 +644,29 @@
 						<path d="M8 4a2 2 0 0 0-2 2v4a2 2 0 0 1-2 2 2 2 0 0 1 2 2v4a2 2 0 0 0 2 2M16 4a2 2 0 0 1 2 2v4a2 2 0 0 0 2 2 2 2 0 0 0-2 2v4a2 2 0 0 1-2 2" />
 					</svg>
 				</button>
-				<button
-					type="button"
-					class="os-md-tool"
-					tabindex={toolbarActiveIndex === 10 ? 0 : -1}
-					title="Insert table"
-					aria-label="Insert table"
-					onfocus={() => (toolbarActiveIndex = 10)}
-					onclick={() => runFormat('table')}
-				>
-					<svg class="os-note-ico" viewBox="0 0 24 24" aria-hidden="true">
-						<rect x="3" y="4" width="18" height="16" rx="2" />
-						<path d="M3 10h18M9 4v16" />
-					</svg>
-				</button>
+				{#if !isUnifiedDrawer}
+					<button
+						type="button"
+						class="os-md-tool"
+						tabindex={toolbarActiveIndex === 10 ? 0 : -1}
+						title="Insert table"
+						aria-label="Insert table"
+						onfocus={() => (toolbarActiveIndex = 10)}
+						onclick={() => runFormat('table')}
+					>
+						<svg class="os-note-ico" viewBox="0 0 24 24" aria-hidden="true">
+							<rect x="3" y="4" width="18" height="16" rx="2" />
+							<path d="M3 10h18M9 4v16" />
+						</svg>
+					</button>
+				{/if}
 				<button
 					bind:this={moreFmtTriggerEl}
 					type="button"
 					class="os-md-tool"
 					tabindex={toolbarActiveIndex === 11 ? 0 : -1}
-					title="More formatting"
-					aria-label="More formatting"
+					title={isUnifiedDrawer ? 'More formatting & templates' : 'More formatting'}
+					aria-label={isUnifiedDrawer ? 'More formatting and templates' : 'More formatting'}
 					aria-expanded="false"
 					popovertarget={`fmt-more-${instanceId}`}
 					onfocus={() => (toolbarActiveIndex = 11)}
@@ -666,6 +684,48 @@
 					popover="auto"
 				>
 					<div class="os-note-popover-list" role="group" aria-label="Additional formatting">
+						{#if isUnifiedDrawer}
+							<button
+								type="button"
+								class="os-note-popover-item"
+								onclick={() => runFormat('ordered-list', moreFmtPopoverEl)}
+							>
+								<span class="os-note-popover-glyph">1.</span>
+								<span>Numbered list</span>
+							</button>
+							<button
+								type="button"
+								class="os-note-popover-item"
+								onclick={() => runFormat('checklist', moreFmtPopoverEl)}
+							>
+								<span class="os-note-popover-glyph">☑</span>
+								<span>Task checklist</span>
+							</button>
+							<button
+								type="button"
+								class="os-note-popover-item"
+								onclick={() => runFormat('quote', moreFmtPopoverEl)}
+							>
+								<span class="os-note-popover-glyph">”</span>
+								<span>Blockquote</span>
+							</button>
+							<button
+								type="button"
+								class="os-note-popover-item"
+								onclick={() => runFormat('link', moreFmtPopoverEl)}
+							>
+								<span class="os-note-popover-glyph">↗</span>
+								<span>Insert link</span>
+							</button>
+							<button
+								type="button"
+								class="os-note-popover-item"
+								onclick={() => runFormat('table', moreFmtPopoverEl)}
+							>
+								<span class="os-note-popover-glyph">⊞</span>
+								<span>Insert table</span>
+							</button>
+						{/if}
 						<button
 							type="button"
 							class="os-note-popover-item"
@@ -683,47 +743,68 @@
 							<span>Divider line</span>
 						</button>
 					</div>
+					{#if isUnifiedDrawer}
+						<div class="os-note-popover-sep"></div>
+						<div class="os-note-popover-head">Insert Prepin template</div>
+						<div class="os-note-popover-list" role="group" aria-label="Note templates">
+							{#each NOTE_TEMPLATES as tpl (tpl.id)}
+								<button
+									type="button"
+									class="os-note-popover-item"
+									onclick={() => {
+										moreFmtPopoverEl?.hidePopover?.();
+										applyTemplate(tpl.content, tpl.id);
+									}}
+								>
+									<span class="os-note-popover-glyph">+</span>
+									<span>{tpl.label}</span>
+								</button>
+							{/each}
+						</div>
+					{/if}
 				</div>
 			</div>
 		</div>
 
 		<div class="os-note-toolbar-right">
-			<div class="os-note-anchor-wrap">
-				<button
-					bind:this={templateTriggerEl}
-					type="button"
-					class="os-note-pill-ctrl"
-					aria-expanded="false"
-					popovertarget={`tpl-menu-${instanceId}`}
-					title="Insert a structured interview note template"
-				>
-					<span aria-hidden="true">+</span>
-					<span>Template</span>
-					<svg class="os-note-ico os-note-ico--xs" viewBox="0 0 24 24" aria-hidden="true">
-						<path d="m6 9 6 6 6-6" />
-					</svg>
-				</button>
-				<div
-					bind:this={templatePopoverEl}
-					id={`tpl-menu-${instanceId}`}
-					class="os-note-popover os-note-popover--end"
-					popover="auto"
-				>
-					<div class="os-note-popover-head">Insert Prepin template</div>
-					<div class="os-note-popover-list" role="group" aria-label="Note templates">
-						{#each NOTE_TEMPLATES as tpl (tpl.id)}
-							<button
-								type="button"
-								class="os-note-popover-item"
-								onclick={() => applyTemplate(tpl.content, tpl.id)}
-							>
-								<span class="os-note-popover-glyph">+</span>
-								<span>{tpl.label}</span>
-							</button>
-						{/each}
+			{#if !isUnifiedDrawer}
+				<div class="os-note-anchor-wrap">
+					<button
+						bind:this={templateTriggerEl}
+						type="button"
+						class="os-note-pill-ctrl"
+						aria-expanded="false"
+						popovertarget={`tpl-menu-${instanceId}`}
+						title="Insert a structured interview note template"
+					>
+						<span aria-hidden="true">+</span>
+						<span>Template</span>
+						<svg class="os-note-ico os-note-ico--xs" viewBox="0 0 24 24" aria-hidden="true">
+							<path d="m6 9 6 6 6-6" />
+						</svg>
+					</button>
+					<div
+						bind:this={templatePopoverEl}
+						id={`tpl-menu-${instanceId}`}
+						class="os-note-popover os-note-popover--end"
+						popover="auto"
+					>
+						<div class="os-note-popover-head">Insert Prepin template</div>
+						<div class="os-note-popover-list" role="group" aria-label="Note templates">
+							{#each NOTE_TEMPLATES as tpl (tpl.id)}
+								<button
+									type="button"
+									class="os-note-popover-item"
+									onclick={() => applyTemplate(tpl.content, tpl.id)}
+								>
+									<span class="os-note-popover-glyph">+</span>
+									<span>{tpl.label}</span>
+								</button>
+							{/each}
+						</div>
 					</div>
 				</div>
-			</div>
+			{/if}
 
 			{#if onToggleExpand}
 				<button
@@ -850,6 +931,13 @@
 					</div>
 				</div>
 			</div>
+
+			{#if isUnifiedDrawer && headerTrailing}
+				<span class="os-note-toolbar-sep" aria-hidden="true"></span>
+				<div class="os-note-toolbar-trailing">
+					{@render headerTrailing()}
+				</div>
+			{/if}
 		</div>
 	</div>
 

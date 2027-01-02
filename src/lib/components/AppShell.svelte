@@ -430,6 +430,7 @@
 	id="cr-app"
 	bind:this={rootEl}
 	data-theme={roadmapStore.resolvedTheme}
+	data-has-bg-image={String(appearanceStore.hasCustomBgImage)}
 	data-layout="standalone"
 	data-sidebar-open={String(isMobile && mobileSidebarOpen)}
 	data-drawer-active={String(isMobile && drawerActive)}

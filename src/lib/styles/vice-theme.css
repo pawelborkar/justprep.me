@@ -180,7 +180,6 @@ dialog[data-theme='vice'] .cr-btn--primary:hover {
 .cr-app[data-theme='vice'] .cr-hub-card,
 .cr-app[data-theme='vice'] .cr-taxonomy-strip,
 .cr-app[data-theme='vice'] .cr-tech-overview,
-.cr-app[data-theme='vice'] .cr-review-banner,
 .cr-app[data-theme='vice'] .cr-dash-card,
 .cr-app[data-theme='vice'] .cr-kpi-card,
 .cr-app[data-theme='vice'] .cr-notes-sidebar,
@@ -282,53 +281,82 @@ dialog[data-theme='vice'] .cr-btn--primary:hover {
 
 /* Native dialogs in Vice theme */
 dialog.os-dialog[data-theme='vice'] {
-	border-color: rgba(255, 61, 154, 0.4);
-	background: linear-gradient(180deg, #17102c, #0f0a20);
+	border-color: rgba(255, 110, 185, max(0.22, var(--glass-border, 0.14)));
+	background: linear-gradient(
+		150deg,
+		rgba(24, 15, 48, min(0.88, calc(var(--glass-opacity, 0.34) + 0.28))) 0%,
+		rgba(12, 7, 26, min(0.9, calc(var(--glass-opacity, 0.34) + 0.32))) 100%
+	);
 	color: #fbf7ff;
 	color-scheme: dark;
 	box-shadow:
-		0 28px 80px rgba(3, 1, 12, 0.85),
-		0 0 40px rgba(255, 61, 154, 0.2);
+		inset 0 1px 0 rgba(255, 184, 77, 0.22),
+		0 28px 80px rgba(3, 1, 12, 0.78),
+		0 0 40px rgba(255, 61, 154, 0.18);
+}
+
+dialog.os-dialog[data-theme='vice'][open]:where(:not([data-closing]))::backdrop {
+	background-color: rgba(8, 4, 18, 0.68);
 }
 
 dialog.os-dialog.os-apple-sheet[data-theme='vice'] {
-	border-color: rgba(255, 61, 154, 0.4);
-	background: linear-gradient(180deg, rgba(23, 16, 44, 0.96), rgba(15, 10, 32, 0.98));
+	border-radius: calc(var(--radius-card, 18px) + 4px);
+	border-color: rgba(255, 110, 185, max(0.22, var(--glass-border, 0.14)));
+	background: linear-gradient(
+		150deg,
+		rgba(24, 15, 48, min(0.88, calc(var(--glass-opacity, 0.34) + 0.28))) 0%,
+		rgba(12, 7, 26, min(0.9, calc(var(--glass-opacity, 0.34) + 0.32))) 100%
+	);
+	backdrop-filter: blur(var(--glass-blur, 18px)) saturate(var(--glass-sat, 145%));
+	-webkit-backdrop-filter: blur(var(--glass-blur, 18px)) saturate(var(--glass-sat, 145%));
 	box-shadow:
-		0 28px 80px rgba(3, 1, 12, 0.85),
-		0 0 40px rgba(255, 61, 154, 0.2);
-	--ap-surface: rgba(18, 12, 34, 0.94);
-	--ap-surface-card: rgba(34, 22, 62, 0.78);
-	--ap-surface-row-hover: rgba(255, 61, 154, 0.1);
-	--ap-surface-nested: rgba(9, 6, 20, 0.76);
+		inset 0 1px 0 rgba(255, 184, 77, 0.22),
+		0 28px 80px rgba(3, 1, 12, 0.78),
+		0 0 40px rgba(255, 61, 154, 0.18);
+	--ap-surface: rgba(18, 12, 34, min(0.88, calc(var(--glass-opacity, 0.34) + 0.28)));
+	--ap-surface-card: rgba(255, 61, 154, 0.06);
+	--ap-surface-row-hover: rgba(255, 61, 154, 0.11);
+	--ap-surface-nested: rgba(9, 6, 20, 0.54);
 	--ap-sky-top: rgba(255, 61, 154, 0.3);
 	--ap-sky-mid: rgba(0, 229, 195, 0.12);
 	--ap-cloud-fill: rgba(255, 184, 77, 0.24);
-	--ap-tile-bg: rgba(34, 22, 62, 0.94);
+	--ap-tile-bg: rgba(34, 22, 62, 0.88);
 	--ap-tile-border: rgba(255, 61, 154, 0.36);
 	--ap-tile-left: #ff3d9a;
 	--ap-tile-right: #00e5c3;
-	--ap-medallion-bg: rgba(28, 18, 52, 0.96);
+	--ap-medallion-bg: rgba(28, 18, 52, 0.92);
 	--ap-medallion-border: rgba(255, 184, 77, 0.45);
 	--ap-medallion-ink: #fbf7ff;
-	--ap-border: rgba(255, 110, 185, 0.24);
+	--ap-dash: rgba(255, 110, 185, 0.3);
+	--ap-border: rgba(255, 110, 185, 0.26);
 	--ap-border-subtle: rgba(255, 61, 154, 0.16);
-	--ap-border-hairline: rgba(255, 255, 255, 0.1);
+	--ap-border-hairline: rgba(255, 110, 185, 0.14);
+	--ap-specular: inset 0 1px 0 rgba(255, 184, 77, 0.2);
 	--ap-ink: #fbf7ff;
 	--ap-ink-secondary: #cbbfe8;
 	--ap-ink-tertiary: #9689bd;
-	--ap-seg-track: rgba(9, 6, 20, 0.78);
-	--ap-seg-active: #2c1e4f;
+	--ap-btn-bg: rgba(255, 61, 154, 0.12);
+	--ap-btn-bg-hover: rgba(255, 61, 154, 0.22);
+	--ap-btn-border: rgba(255, 110, 185, 0.28);
+	--ap-seg-track: rgba(9, 6, 20, 0.62);
+	--ap-seg-active: rgba(44, 30, 79, 0.92);
+	--ap-seg-shadow: 0 1px 3px rgba(3, 1, 12, 0.65), inset 0 1px 0 rgba(255, 184, 77, 0.14);
+	--ap-close-bg: rgba(255, 61, 154, 0.14);
+	--ap-close-bg-hover: rgba(255, 61, 154, 0.26);
+	--ap-avatar-ring: #17102c;
 	--ap-feedback-bg: rgba(0, 229, 195, 0.16);
 	--ap-feedback-border: rgba(0, 229, 195, 0.42);
 	--ap-feedback-ink: #9effef;
+	--ap-error-bg: rgba(255, 107, 139, 0.16);
+	--ap-error-border: rgba(255, 107, 139, 0.42);
+	--ap-error-ink: #ffb3c4;
 	--ap-accent: #ff3d9a;
 	--ap-accent-hover: #ff5cae;
 	color-scheme: dark;
 }
 
 dialog.os-dialog.os-apple-sheet[data-theme='vice'][open]:where(:not([data-closing]))::backdrop {
-	background-color: rgba(8, 4, 18, 0.65);
+	background-color: rgba(8, 4, 18, 0.68);
 }
 
 /* Workbench GTA VI Ocean Drive Banner + 8-Avatar Lineup */

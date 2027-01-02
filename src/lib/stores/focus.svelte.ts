@@ -1,31 +1,35 @@
 import { trackEvent } from '$lib/analytics/posthog';
 import { getStudyDB, type FocusSessionRecord } from '$lib/db/dexie';
 import {
-	buildPomodoroEmbedUrl,
-	buildPomodoroSetConfigMessage,
+	computeCountdownElapsedMs,
+	createTimerTicker,
+	MAX_MS,
+	pauseCountdownEntry,
+	readCountdown,
+	type CountdownEntry,
+	type TimerTicker
+} from '$lib/focus/engine';
+import {
 	clampBreakMinutes,
 	clampFocusMinutes,
 	clampLongBreakMinutes,
 	computeSessionQuality,
+	FOCUS_CATEGORIES,
 	formatCountdown,
 	isPomodoroAccent,
 	isPomodoroSurface,
-	normalizeEmbedConfig,
-	parsePomodoroEmbedMessage,
-	POMODORO_EMBED_ORIGIN,
+	resolveFocusCategory,
+	type FocusCategoryOption,
 	type PomodoroAccent,
-	type PomodoroCommand,
-	type PomodoroEmbedConfig,
 	type PomodoroSurface,
-	type PomodoroTheme,
 	type PrepinFocusContext,
 	type TimerMode
 } from '$lib/focus/protocol';
-import type { ResolvedTheme } from '$lib/gamification/viceTypes';
 import { roadmapStore } from '$lib/stores/roadmap.svelte';
 
 const ACTIVE_STATE_STORAGE_KEY = 'prepin-active-focus-v1';
 const CONFIG_STORAGE_KEY = 'prepin-focus-config-v1';
+const DEFAULT_LONG_BREAK_INTERVAL = 4;
 
 export type ConflictResolution = 'save-and-switch' | 'discard-and-switch' | 'keep';
 
@@ -35,20 +39,15 @@ interface PersistedFocusConfig {
 	focusMinutes: number;
 	shortBreakMinutes: number;
 	longBreakMinutes: number;
-	showTasks: boolean;
 	enableSounds: boolean;
 }
 
 interface PersistedActiveState {
 	context: PrepinFocusContext | null;
 	mode: TimerMode;
-	durationMs: number;
-	remainingMs: number;
-	startedAt: number | null;
-	endAtMs: number | null;
-	isActive: boolean;
+	entry: CountdownEntry | null;
 	distractions: number;
-	sessionId: string | null;
+	rounds: number;
 	focusMinutes: number;
 	shortBreakMinutes: number;
 	longBreakMinutes: number;
@@ -61,89 +60,115 @@ function makeSessionId(): string {
 	return `prepin-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+function playCompletionChime(mode: TimerMode): void {
+	if (typeof window === 'undefined') return;
+	try {
+		const AudioCtx =
+			window.AudioContext ||
+			(window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+		if (!AudioCtx) return;
+		const ctx = new AudioCtx();
+		const now = ctx.currentTime;
+		const freqs = mode === 'focus' ? [523.25, 659.25, 783.99] : [659.25, 523.25];
+		freqs.forEach((freq, i) => {
+			const osc = ctx.createOscillator();
+			const gain = ctx.createGain();
+			osc.type = 'sine';
+			osc.frequency.value = freq;
+			gain.gain.setValueAtTime(0.001, now + i * 0.14);
+			gain.gain.exponentialRampToValueAtTime(0.12, now + i * 0.14 + 0.03);
+			gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.14 + 0.45);
+			osc.connect(gain);
+			gain.connect(ctx.destination);
+			osc.start(now + i * 0.14);
+			osc.stop(now + i * 0.14 + 0.5);
+		});
+		setTimeout(() => void ctx.close().catch(() => {}), 1500);
+	} catch {
+		// Audio playback may be blocked by autoplay policy; fail silently.
+	}
+}
+
 class FocusStore {
 	sessions = $state<FocusSessionRecord[]>([]);
 	loaded = $state(false);
 
 	activeContext = $state<PrepinFocusContext | null>(null);
 	pendingContext = $state<PrepinFocusContext | null>(null);
+	selectedCategoryId = $state<string>('general');
 
 	dockVisible = $state(false);
 	dockExpanded = $state(false);
-	embedReady = $state(false);
-	embedLoadFailed = $state(false);
 
 	focusMinutes = $state(25);
 	shortBreakMinutes = $state(5);
 	longBreakMinutes = $state(15);
 	accent = $state<PomodoroAccent>('rose');
-	surface = $state<PomodoroSurface>('transparent');
-	showTasks = $state(true);
+	surface = $state<PomodoroSurface>('glass');
 	enableSounds = $state(true);
-	bootEmbedUrl = $state<string | null>(null);
+
+	readonly longBreakInterval = DEFAULT_LONG_BREAK_INTERVAL;
+	rounds = $state(0);
 
 	mode = $state<TimerMode>('focus');
-	isActive = $state(false);
-	durationMs = $state(25 * 60_000);
-	remainingMs = $state(25 * 60_000);
-	startedAt = $state<number | null>(null);
+	entry = $state<CountdownEntry | null>(null);
 	distractions = $state(0);
-	sessionId = $state<string | null>(null);
+	private tickNow = $state(Date.now());
 
-	private endAtMs: number | null = null;
-	private tickTimer: ReturnType<typeof setInterval> | null = null;
+	private ticker: TimerTicker | null = null;
 	private initialized = false;
 	private loadPromise: Promise<void> | null = null;
-	private iframeEl: HTMLIFrameElement | null = null;
-	private messageHandler: ((e: MessageEvent) => void) | null = null;
+	private completing = false;
+	private visibilityHandler: (() => void) | null = null;
 
-	readonly conflictModalOpen = $derived(this.pendingContext !== null);
+	private get fallbackDurationMs(): number {
+		return this.durationMinutesForMode(this.mode) * 60_000;
+	}
+
+	readonly isActive = $derived(
+		Boolean(this.entry && this.entry.startedAt !== null && this.entry.completedAt === null)
+	);
+
+	readonly durationMs = $derived.by(() => {
+		const e = this.entry;
+		if (!e) return this.fallbackDurationMs;
+		return e.originalDurationMs ?? e.durationMs;
+	});
+
+	readonly remainingMs = $derived.by(() => {
+		const e = this.entry;
+		if (!e) return this.fallbackDurationMs;
+		return readCountdown(e, this.tickNow).remainingMs;
+	});
+
+	readonly elapsedMs = $derived.by(() => {
+		const e = this.entry;
+		if (!e) return 0;
+		return computeCountdownElapsedMs(e, this.fallbackDurationMs, this.tickNow).elapsedMs;
+	});
+
+	readonly progressPct = $derived.by(() => {
+		const e = this.entry;
+		if (!e) return 0;
+		return Math.round(readCountdown(e, this.tickNow).progress * 100);
+	});
+
 	readonly formattedRemaining = $derived(formatCountdown(this.remainingMs));
-	readonly elapsedMs = $derived(Math.max(0, this.durationMs - this.remainingMs));
+	readonly conflictModalOpen = $derived(this.pendingContext !== null);
+
+	readonly selectedCategory = $derived<FocusCategoryOption>(
+		resolveFocusCategory(
+			this.activeContext?.topicId ?? this.selectedCategoryId,
+			this.activeContext?.trackGroup
+		)
+	);
+
 	readonly hasActiveOrPausedWork = $derived(
 		Boolean(this.activeContext && (this.isActive || this.elapsedMs >= 1000))
 	);
-	readonly progressPct = $derived(
-		this.durationMs > 0
-			? Math.min(100, Math.max(0, Math.round(((this.durationMs - this.remainingMs) / this.durationMs) * 100)))
-			: 0
-	);
 
-	getEmbedConfig(themeOverride?: ResolvedTheme): PomodoroEmbedConfig {
-		const resolved = themeOverride ?? roadmapStore.resolvedTheme;
-		const embedTheme: PomodoroTheme = resolved === 'light' ? 'light' : 'dark';
-		return normalizeEmbedConfig({
-			theme: embedTheme,
-			accent: this.accent,
-			surface: this.surface,
-			focusMinutes: this.focusMinutes,
-			shortBreakMinutes: this.shortBreakMinutes,
-			longBreakMinutes: this.longBreakMinutes,
-			showTasks: this.showTasks,
-			enableSounds: this.enableSounds,
-			hideEmbedButton: true
-		});
-	}
-
-	buildCurrentEmbedUrl(themeOverride?: ResolvedTheme): string {
-		return buildPomodoroEmbedUrl(this.activeContext, this.getEmbedConfig(themeOverride));
-	}
-
-	ensureBootEmbedUrl(themeOverride?: ResolvedTheme): string {
-		if (!this.bootEmbedUrl) {
-			this.bootEmbedUrl = this.buildCurrentEmbedUrl(themeOverride);
-		}
-		return this.bootEmbedUrl;
-	}
-
-	getOrInitBootEmbedUrl(themeOverride?: ResolvedTheme): string {
-		return this.bootEmbedUrl ?? this.buildCurrentEmbedUrl(themeOverride);
-	}
-
-	syncConfigToEmbed(themeOverride?: ResolvedTheme): void {
-		if (!this.embedReady) return;
-		this.postToEmbed(buildPomodoroSetConfigMessage(this.getEmbedConfig(themeOverride)));
-	}
+	readonly startedAt = $derived(this.entry?.initialStartedAt ?? this.entry?.startedAt ?? null);
+	readonly sessionId = $derived(this.entry?.sessionId ?? null);
 
 	readonly focusSessionsOnly = $derived(
 		this.sessions.filter((s) => s.mode === 'focus' && s.durationMs > 0)
@@ -178,6 +203,37 @@ class FocusStore {
 		return map;
 	});
 
+	private durationMinutesForMode(mode: TimerMode): number {
+		if (mode === 'shortBreak') return this.shortBreakMinutes;
+		if (mode === 'longBreak') return this.longBreakMinutes;
+		return this.focusMinutes;
+	}
+
+	private ensureTicker(): TimerTicker {
+		if (!this.ticker) {
+			this.ticker = createTimerTicker(() => this.onTick());
+		}
+		return this.ticker;
+	}
+
+	private syncTicker(): void {
+		const e = this.entry;
+		const running = Boolean(e && e.startedAt !== null && e.completedAt === null);
+		const deadlineMs = running && e ? e.startedAt! + e.durationMs : null;
+		this.ensureTicker().sync(running, deadlineMs);
+	}
+
+	private onTick(): void {
+		const now = Date.now();
+		this.tickNow = now;
+		const e = this.entry;
+		if (e && e.startedAt !== null && e.completedAt === null) {
+			if (readCountdown(e, now).isComplete) {
+				void this.handleCountdownCompleted();
+			}
+		}
+	}
+
 	async ensureLoaded(): Promise<void> {
 		if (this.loaded) return;
 		if (this.loadPromise) return this.loadPromise;
@@ -206,102 +262,31 @@ class FocusStore {
 		void this.ensureLoaded();
 		this.restoreConfig();
 		this.restoreActiveState();
-		if (this.dockVisible) {
-			this.ensureBootEmbedUrl();
-		}
 
-		this.messageHandler = (event: MessageEvent) => {
-			const parsed = parsePomodoroEmbedMessage(event);
-			if (!parsed) return;
-
-			if (parsed.type === 'POMODORO_READY') {
-				this.embedReady = true;
-				this.embedLoadFailed = false;
-				this.syncConfigToEmbed();
-				if (this.activeContext) {
-					this.postToEmbed({
-						type: 'POMODORO_SET_CONTEXT',
-						version: 1,
-						payload: {
-							source: 'prepin',
-							category: this.activeContext.topicLabel,
-							taskTitle: this.activeContext.taskLabel,
-							externalId: this.activeContext.taskId,
-							meta: this.activeContext
-						}
-					});
-				}
-				return;
+		this.visibilityHandler = () => {
+			if (document.visibilityState === 'visible') {
+				this.onTick();
 			}
-
-			if (parsed.type === 'POMODORO_STATE_CHANGE') {
-				this.embedReady = true;
-				this.mode = parsed.payload.mode;
-				this.durationMs = parsed.payload.durationMs;
-				this.remainingMs = parsed.payload.remainingMs;
-				this.startedAt = parsed.payload.startedAt;
-				this.distractions = parsed.payload.distractions;
-				this.isActive = parsed.payload.isActive;
-				this.endAtMs = parsed.payload.isActive ? Date.now() + parsed.payload.remainingMs : null;
-				this.syncTickLoop();
-				this.persistActiveState();
-				return;
-			}
-
-			if (parsed.type === 'POMODORO_SESSION_COMPLETED') {
-				const p = parsed.payload;
-				const ctx = this.resolveContextFromEmbedPayload(p.meta, p.externalId, p.category);
-				void this.recordSession({
-					sessionId: p.sessionId,
-					source: 'pomodoro.in',
-					mode: p.mode,
-					durationMs: p.durationMs,
-					startedAt: p.startedAt,
-					completedAt: p.completedAt,
-					completed: p.completed,
-					distractions: p.distractions,
-					qualityScore: p.qualityScore ?? computeSessionQuality(p.durationMs, p.distractions),
-					trackGroup: ctx.trackGroup,
-					topicId: ctx.topicId,
-					topicLabel: ctx.topicLabel,
-					questionKey: ctx.questionKey,
-					questionTitle: ctx.questionTitle,
-					taskId: ctx.taskId,
-					taskKind: ctx.taskKind,
-					taskLabel: ctx.taskLabel,
-					updatedAt: Date.now()
-				});
-			}
+			this.syncTicker();
 		};
-
-		window.addEventListener('message', this.messageHandler);
+		document.addEventListener('visibilitychange', this.visibilityHandler);
+		document.addEventListener('resume', this.visibilityHandler);
+		window.addEventListener('focus', this.visibilityHandler);
+		window.addEventListener('pageshow', this.visibilityHandler);
+		this.syncTicker();
 	}
 
 	destroy(): void {
-		this.stopTickLoop();
-		if (typeof window !== 'undefined' && this.messageHandler) {
-			window.removeEventListener('message', this.messageHandler);
-			this.messageHandler = null;
+		this.ticker?.dispose();
+		this.ticker = null;
+		if (typeof window !== 'undefined' && this.visibilityHandler) {
+			document.removeEventListener('visibilitychange', this.visibilityHandler);
+			document.removeEventListener('resume', this.visibilityHandler);
+			window.removeEventListener('focus', this.visibilityHandler);
+			window.removeEventListener('pageshow', this.visibilityHandler);
+			this.visibilityHandler = null;
 		}
 		this.initialized = false;
-	}
-
-	registerIframe(el: HTMLIFrameElement | null): void {
-		this.iframeEl = el;
-	}
-
-	markEmbedLoaded(): void {
-		const wasFailed = this.embedLoadFailed;
-		this.embedLoadFailed = false;
-		if (wasFailed) {
-			trackEvent('focus_embed_status', { status: 'recovered' });
-		}
-	}
-
-	markEmbedFailed(): void {
-		this.embedLoadFailed = true;
-		this.embedReady = false;
-		trackEvent('focus_embed_status', { status: 'load_failed' });
 	}
 
 	getQuestionFocusMs(questionKey: string): number {
@@ -370,23 +355,21 @@ class FocusStore {
 		if (choice === 'keep') return;
 
 		if (choice === 'save-and-switch') {
-			await this.saveCurrentSession({ completed: false, notifyEmbed: true });
+			await this.saveCurrentSession({ completed: false });
 		} else {
-			this.discardCurrentSession({ notifyEmbed: true });
+			this.discardCurrentSession();
 		}
 
 		this.activateContext(next, { expandDock: this.dockExpanded, autoStart: true });
 	}
 
 	openDock(expanded = true): void {
-		this.ensureBootEmbedUrl();
 		this.dockVisible = true;
 		this.dockExpanded = expanded;
 		trackEvent('focus_dock_opened', { expanded });
 	}
 
 	toggleDockExpanded(): void {
-		this.ensureBootEmbedUrl();
 		this.dockVisible = true;
 		this.dockExpanded = !this.dockExpanded;
 		trackEvent('focus_dock_toggled', { expanded: this.dockExpanded });
@@ -410,13 +393,12 @@ class FocusStore {
 		else if (mode === 'shortBreak') this.shortBreakMinutes = clamped;
 		else this.longBreakMinutes = clamped;
 
-		if (!this.isActive && this.mode === mode) {
-			this.durationMs = clamped * 60_000;
-			this.remainingMs = this.durationMs;
+		// Only reshape the live entry when idle (never mutate a running/paused session mid-flight)
+		if (!this.isActive && this.mode === mode && this.elapsedMs < 1000) {
+			this.entry = null;
 			this.persistActiveState();
 		}
 		this.persistConfig();
-		this.syncConfigToEmbed();
 		trackEvent('focus_customizer_changed', { setting: `${mode}_minutes`, value: clamped });
 	}
 
@@ -424,7 +406,6 @@ class FocusStore {
 		if (!isPomodoroAccent(next) || this.accent === next) return;
 		this.accent = next;
 		this.persistConfig();
-		this.syncConfigToEmbed();
 		trackEvent('focus_customizer_changed', { setting: 'accent', value: next });
 	}
 
@@ -432,30 +413,19 @@ class FocusStore {
 		if (!isPomodoroSurface(next) || this.surface === next) return;
 		this.surface = next;
 		this.persistConfig();
-		this.syncConfigToEmbed();
 		trackEvent('focus_customizer_changed', { setting: 'surface', value: next });
-	}
-
-	setShowTasks(enabled: boolean): void {
-		if (this.showTasks === enabled) return;
-		this.showTasks = enabled;
-		this.persistConfig();
-		this.syncConfigToEmbed();
-		trackEvent('focus_customizer_changed', { setting: 'show_tasks', value: enabled });
 	}
 
 	setEnableSounds(enabled: boolean): void {
 		if (this.enableSounds === enabled) return;
 		this.enableSounds = enabled;
 		this.persistConfig();
-		this.syncConfigToEmbed();
 		trackEvent('focus_customizer_changed', { setting: 'enable_sounds', value: enabled });
 	}
 
 	resetConfigDefaults(): void {
 		this.accent = 'rose';
-		this.surface = 'transparent';
-		this.showTasks = true;
+		this.surface = 'glass';
 		this.enableSounds = true;
 		this.setDurationMinutes('focus', 25);
 		this.setDurationMinutes('shortBreak', 5);
@@ -466,19 +436,33 @@ class FocusStore {
 	switchMode(nextMode: TimerMode): void {
 		if (this.isActive) return;
 		this.mode = nextMode;
-		const mins =
-			nextMode === 'focus'
-				? this.focusMinutes
-				: nextMode === 'shortBreak'
-					? this.shortBreakMinutes
-					: this.longBreakMinutes;
-		this.durationMs = mins * 60_000;
-		this.remainingMs = this.durationMs;
-		this.startedAt = null;
-		this.endAtMs = null;
+		this.entry = null;
 		this.distractions = 0;
-		this.sessionId = null;
+		this.tickNow = Date.now();
+		this.syncTicker();
 		this.persistActiveState();
+	}
+
+	skipSession(): void {
+		const nextMode: TimerMode =
+			this.mode === 'focus'
+				? (this.rounds + 1) % this.longBreakInterval === 0
+					? 'longBreak'
+					: 'shortBreak'
+				: 'focus';
+		if (this.mode === 'focus') {
+			this.rounds += 1;
+		}
+		this.mode = nextMode;
+		this.entry = null;
+		this.distractions = 0;
+		this.tickNow = Date.now();
+		this.syncTicker();
+		this.persistActiveState();
+	}
+
+	resetTimer(): void {
+		this.discardCurrentSession();
 	}
 
 	togglePlayPause(): void {
@@ -489,21 +473,73 @@ class FocusStore {
 		}
 	}
 
+	selectCategory(categoryId: string): void {
+		const cat = FOCUS_CATEGORIES.find((c) => c.id === categoryId) ?? FOCUS_CATEGORIES[0];
+		this.selectedCategoryId = cat.id;
+		const isGeneric =
+			!this.activeContext ||
+			(!this.activeContext.questionKey && this.activeContext.taskId.startsWith('category:'));
+		if (isGeneric) {
+			this.activeContext = {
+				source: 'prepin',
+				trackGroup: cat.trackGroup,
+				topicId: cat.id,
+				topicLabel: cat.label,
+				taskId: `category:${cat.id}`,
+				taskKind: 'roadmap-task',
+				taskLabel: cat.label
+			};
+		} else if (this.activeContext) {
+			this.activeContext = {
+				...this.activeContext,
+				trackGroup: cat.trackGroup,
+				topicId: cat.id,
+				topicLabel: cat.label
+			};
+		}
+		this.persistActiveState();
+		trackEvent('focus_category_selected', { category_id: cat.id, category_label: cat.label });
+	}
+
 	startTimer(): void {
 		if (this.isActive) return;
 		const now = Date.now();
-		if (this.remainingMs <= 0) {
-			this.remainingMs = this.durationMs;
+		this.tickNow = now;
+
+		if (!this.activeContext) {
+			const cat = FOCUS_CATEGORIES.find((c) => c.id === this.selectedCategoryId) ?? FOCUS_CATEGORIES[0];
+			this.activeContext = {
+				source: 'prepin',
+				trackGroup: cat.trackGroup,
+				topicId: cat.id,
+				topicLabel: cat.label,
+				taskId: `category:${cat.id}`,
+				taskKind: 'roadmap-task',
+				taskLabel: cat.label
+			};
 		}
-		if (!this.startedAt) this.startedAt = now;
-		if (!this.sessionId) this.sessionId = makeSessionId();
-		this.isActive = true;
-		this.endAtMs = now + this.remainingMs;
-		this.ensureBootEmbedUrl();
+
+		if (this.entry && this.entry.startedAt === null && this.entry.completedAt === null) {
+			// Resume existing paused countdown from exact remaining duration
+			this.entry = { ...this.entry, startedAt: now };
+		} else {
+			const durationMs = this.durationMinutesForMode(this.mode) * 60_000;
+			if (!Number.isFinite(durationMs) || durationMs <= 0 || durationMs > MAX_MS) return;
+			this.distractions = 0;
+			this.entry = {
+				sessionId: makeSessionId(),
+				mode: this.mode,
+				durationMs,
+				originalDurationMs: durationMs,
+				initialStartedAt: now,
+				startedAt: now,
+				completedAt: null
+			};
+		}
+
 		this.dockVisible = true;
-		this.syncTickLoop();
+		this.syncTicker();
 		this.persistActiveState();
-		this.sendCommand('start');
 		trackEvent('focus_timer_started', {
 			mode: this.mode,
 			duration_minutes: Math.round(this.durationMs / 60_000),
@@ -515,13 +551,21 @@ class FocusStore {
 	}
 
 	pauseTimer(): void {
-		if (!this.isActive) return;
-		this.recomputeRemaining();
-		this.isActive = false;
-		this.endAtMs = null;
-		this.syncTickLoop();
+		const e = this.entry;
+		if (!e || e.startedAt === null || e.completedAt !== null) return;
+		const now = Date.now();
+		this.tickNow = now;
+
+		const paused = pauseCountdownEntry(e, now);
+		if (paused === null) {
+			// Pause arrived at or after deadline — complete the session instead of losing it.
+			void this.handleCountdownCompleted();
+			return;
+		}
+
+		this.entry = paused;
+		this.syncTicker();
 		this.persistActiveState();
-		this.sendCommand('pause');
 		trackEvent('focus_timer_paused', {
 			mode: this.mode,
 			elapsed_ms: this.elapsedMs,
@@ -534,7 +578,6 @@ class FocusStore {
 		if (!this.activeContext && !this.isActive) return;
 		this.distractions += 1;
 		this.persistActiveState();
-		this.sendCommand('log-distraction');
 		trackEvent('focus_distraction_logged', {
 			distractions_count: this.distractions,
 			mode: this.mode,
@@ -543,28 +586,22 @@ class FocusStore {
 	}
 
 	async saveAndFinishCurrent(): Promise<boolean> {
-		const saved = await this.saveCurrentSession({ completed: false, notifyEmbed: true });
+		const saved = await this.saveCurrentSession({ completed: false });
 		if (saved) {
 			roadmapStore.showToast(`Saved ${saved.taskLabel} focus session`);
 		}
 		return Boolean(saved);
 	}
 
-	discardCurrentSession(opts?: { notifyEmbed?: boolean }): void {
+	discardCurrentSession(): void {
 		const hadElapsed = this.elapsedMs;
 		const prevMode = this.mode;
 		const prevCtx = this.activeContext;
-		this.isActive = false;
-		this.endAtMs = null;
-		this.startedAt = null;
+		this.entry = null;
 		this.distractions = 0;
-		this.sessionId = null;
-		this.remainingMs = this.durationMs;
-		this.syncTickLoop();
+		this.tickNow = Date.now();
+		this.syncTicker();
 		this.persistActiveState();
-		if (opts?.notifyEmbed) {
-			this.sendCommand('discard');
-		}
 		if (hadElapsed >= 1000) {
 			trackEvent('focus_session_discarded', {
 				mode: prevMode,
@@ -580,31 +617,13 @@ class FocusStore {
 		opts: { expandDock: boolean; autoStart: boolean }
 	): void {
 		this.activeContext = context;
-		this.ensureBootEmbedUrl();
 		this.dockVisible = true;
 		if (opts.expandDock) this.dockExpanded = true;
 
-		if (this.embedReady) {
-			this.postToEmbed({
-				type: 'POMODORO_SET_CONTEXT',
-				version: 1,
-				payload: {
-					source: 'prepin',
-					category: context.topicLabel,
-					taskTitle: context.taskLabel,
-					externalId: context.taskId,
-					meta: context
-				}
-			});
-		}
-
 		if (opts.autoStart && !this.isActive) {
 			this.mode = 'focus';
-			this.durationMs = this.focusMinutes * 60_000;
-			this.remainingMs = this.durationMs;
-			this.startedAt = null;
+			this.entry = null;
 			this.distractions = 0;
-			this.sessionId = makeSessionId();
 			this.startTimer();
 		} else {
 			this.persistActiveState();
@@ -613,39 +632,32 @@ class FocusStore {
 
 	private async saveCurrentSession(opts: {
 		completed: boolean;
-		notifyEmbed: boolean;
 	}): Promise<FocusSessionRecord | null> {
-		this.recomputeRemaining();
-		const elapsed = this.elapsedMs;
+		const now = Date.now();
+		this.tickNow = now;
+		const e = this.entry;
 		const ctx = this.activeContext;
-		const sid = this.sessionId ?? makeSessionId();
-		const started = this.startedAt ?? Date.now() - elapsed;
-		const completedAt = Date.now();
+		const mode = e?.mode ?? this.mode;
+		const fallback = this.durationMinutesForMode(mode) * 60_000;
+		const elapsed = e ? computeCountdownElapsedMs(e, fallback, now).elapsedMs : 0;
+		const sid = e?.sessionId ?? makeSessionId();
+		const started = e?.initialStartedAt ?? e?.startedAt ?? now - elapsed;
 		const distractions = this.distractions;
-		const mode = this.mode;
 
-		if (opts.notifyEmbed && this.embedReady) {
-			this.sendCommand('save-and-reset');
-		}
-
-		this.isActive = false;
-		this.endAtMs = null;
-		this.startedAt = null;
+		this.entry = null;
 		this.distractions = 0;
-		this.sessionId = null;
-		this.remainingMs = this.durationMs;
-		this.syncTickLoop();
+		this.syncTicker();
 		this.persistActiveState();
 
 		if (!ctx || elapsed < 1000) return null;
 
 		const record: FocusSessionRecord = {
 			sessionId: sid,
-			source: this.embedReady ? 'pomodoro.in' : 'prepin-local',
+			source: 'prepin-local',
 			mode,
 			durationMs: elapsed,
 			startedAt: started,
-			completedAt,
+			completedAt: now,
 			completed: opts.completed,
 			distractions,
 			qualityScore: computeSessionQuality(elapsed, distractions),
@@ -657,7 +669,7 @@ class FocusStore {
 			taskId: ctx.taskId,
 			taskKind: ctx.taskKind,
 			taskLabel: ctx.taskLabel,
-			updatedAt: completedAt
+			updatedAt: now
 		};
 
 		await this.recordSession(record);
@@ -686,101 +698,49 @@ class FocusStore {
 			task_kind: record.taskKind,
 			has_question: Boolean(record.questionKey)
 		});
-		if (typeof window !== 'undefined' && record.mode === 'focus' && record.durationMs >= 10 * 60_000) {
+		if (
+			typeof window !== 'undefined' &&
+			record.mode === 'focus' &&
+			record.durationMs >= 10 * 60_000
+		) {
 			window.dispatchEvent(
 				new CustomEvent('os:vice-event', {
-					detail: { type: 'focus_complete', durationMs: record.durationMs, taskLabel: record.taskLabel }
+					detail: {
+						type: 'focus_complete',
+						durationMs: record.durationMs,
+						taskLabel: record.taskLabel
+					}
 				})
 			);
 		}
 	}
 
-	private resolveContextFromEmbedPayload(
-		meta: Partial<PrepinFocusContext> | null | undefined,
-		externalId: string | null | undefined,
-		category: string
-	): PrepinFocusContext {
-		if (meta?.topicId && meta?.taskId && meta?.taskKind && meta?.trackGroup) {
-			return {
-				source: 'prepin',
-				trackGroup: meta.trackGroup,
-				topicId: meta.topicId,
-				topicLabel: meta.topicLabel || category || meta.topicId,
-				questionKey: meta.questionKey,
-				questionTitle: meta.questionTitle,
-				taskId: meta.taskId,
-				taskKind: meta.taskKind,
-				taskLabel: meta.taskLabel || meta.questionTitle || meta.taskId
-			};
-		}
-		if (this.activeContext && (!externalId || externalId === this.activeContext.taskId)) {
-			return this.activeContext;
-		}
-		const topicLabel = category || 'General';
-		const topicId = topicLabel.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-		return {
-			source: 'prepin',
-			trackGroup: 'frontend',
-			topicId,
-			topicLabel,
-			taskId: externalId || `embed:${topicId}`,
-			taskKind: 'solve',
-			taskLabel: topicLabel
-		};
-	}
-
-	private sendCommand(command: PomodoroCommand): void {
-		if (!this.embedReady) return;
-		this.postToEmbed({ type: 'POMODORO_COMMAND', version: 1, command });
-	}
-
-	private postToEmbed(message: unknown): void {
-		const win = this.iframeEl?.contentWindow;
-		if (!win) return;
-		try {
-			win.postMessage(message, POMODORO_EMBED_ORIGIN);
-		} catch {
-			// Ignore cross-origin frame teardown errors
-		}
-	}
-
-	private recomputeRemaining(): void {
-		if (!this.isActive || this.endAtMs === null) return;
-		this.remainingMs = Math.max(0, this.endAtMs - Date.now());
-	}
-
-	private syncTickLoop(): void {
-		if (this.isActive) {
-			if (this.tickTimer !== null) return;
-			this.tickTimer = setInterval(() => {
-				this.recomputeRemaining();
-				if (this.remainingMs <= 0 && this.isActive) {
-					void this.handleCountdownCompleted();
-				}
-			}, 500);
-		} else {
-			this.stopTickLoop();
-		}
-	}
-
-	private stopTickLoop(): void {
-		if (this.tickTimer !== null) {
-			clearInterval(this.tickTimer);
-			this.tickTimer = null;
-		}
-	}
-
 	private async handleCountdownCompleted(): Promise<void> {
-		const completedMode = this.mode;
-		const saved = await this.saveCurrentSession({ completed: true, notifyEmbed: false });
-		if (completedMode === 'focus') {
-			roadmapStore.showToast(
-				saved
-					? `Pomodoro complete · Logged ${Math.round(saved.durationMs / 60_000)}m on ${saved.taskLabel}`
-					: 'Focus session complete!'
-			);
-		} else {
-			roadmapStore.showToast('Break complete — ready for next focus block');
+		if (this.completing) return;
+		this.completing = true;
+		try {
+			const completedMode = this.entry?.mode ?? this.mode;
+			if (this.enableSounds) {
+				playCompletionChime(completedMode);
+			}
+			const saved = await this.saveCurrentSession({ completed: true });
+			if (completedMode === 'focus') {
+				this.rounds += 1;
+				this.mode =
+					this.rounds % this.longBreakInterval === 0 ? 'longBreak' : 'shortBreak';
+				this.persistActiveState();
+				roadmapStore.showToast(
+					saved
+						? `Focus complete · Logged ${Math.round(saved.durationMs / 60_000)}m on ${saved.taskLabel}`
+						: 'Focus session complete — time for a break!'
+				);
+			} else {
+				this.mode = 'focus';
+				this.persistActiveState();
+				roadmapStore.showToast('Break complete — ready for next focus block');
+			}
+		} finally {
+			this.completing = false;
 		}
 	}
 
@@ -793,7 +753,6 @@ class FocusStore {
 				focusMinutes: this.focusMinutes,
 				shortBreakMinutes: this.shortBreakMinutes,
 				longBreakMinutes: this.longBreakMinutes,
-				showTasks: this.showTasks,
 				enableSounds: this.enableSounds
 			};
 			window.localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(cfg));
@@ -819,19 +778,7 @@ class FocusStore {
 			if (typeof parsed.longBreakMinutes === 'number') {
 				this.longBreakMinutes = clampLongBreakMinutes(parsed.longBreakMinutes);
 			}
-			if (typeof parsed.showTasks === 'boolean') this.showTasks = parsed.showTasks;
 			if (typeof parsed.enableSounds === 'boolean') this.enableSounds = parsed.enableSounds;
-
-			if (!this.isActive && this.startedAt === null) {
-				const mins =
-					this.mode === 'focus'
-						? this.focusMinutes
-						: this.mode === 'shortBreak'
-							? this.shortBreakMinutes
-							: this.longBreakMinutes;
-				this.durationMs = mins * 60_000;
-				this.remainingMs = this.durationMs;
-			}
 		} catch {
 			// Ignore malformed config
 		}
@@ -843,13 +790,9 @@ class FocusStore {
 			const state: PersistedActiveState = {
 				context: this.activeContext,
 				mode: this.mode,
-				durationMs: this.durationMs,
-				remainingMs: this.remainingMs,
-				startedAt: this.startedAt,
-				endAtMs: this.endAtMs,
-				isActive: this.isActive,
+				entry: this.entry,
 				distractions: this.distractions,
-				sessionId: this.sessionId,
+				rounds: this.rounds,
 				focusMinutes: this.focusMinutes,
 				shortBreakMinutes: this.shortBreakMinutes,
 				longBreakMinutes: this.longBreakMinutes
@@ -873,37 +816,29 @@ class FocusStore {
 				this.shortBreakMinutes = clampBreakMinutes(parsed.shortBreakMinutes);
 			}
 			if (typeof parsed.longBreakMinutes === 'number') {
-				this.longBreakMinutes = clampBreakMinutes(parsed.longBreakMinutes);
+				this.longBreakMinutes = clampLongBreakMinutes(parsed.longBreakMinutes);
+			}
+			if (typeof parsed.rounds === 'number' && Number.isFinite(parsed.rounds)) {
+				this.rounds = Math.max(0, Math.round(parsed.rounds));
 			}
 			if (parsed.context) this.activeContext = parsed.context;
 			if (parsed.mode === 'focus' || parsed.mode === 'shortBreak' || parsed.mode === 'longBreak') {
 				this.mode = parsed.mode;
 			}
-			if (typeof parsed.durationMs === 'number' && parsed.durationMs > 0) {
-				this.durationMs = parsed.durationMs;
-			}
-			this.startedAt = typeof parsed.startedAt === 'number' ? parsed.startedAt : null;
 			this.distractions = typeof parsed.distractions === 'number' ? parsed.distractions : 0;
-			this.sessionId = typeof parsed.sessionId === 'string' ? parsed.sessionId : null;
 
-			if (parsed.isActive && typeof parsed.endAtMs === 'number') {
-				const rem = parsed.endAtMs - Date.now();
-				if (rem > 0) {
-					this.isActive = true;
-					this.endAtMs = parsed.endAtMs;
-					this.remainingMs = rem;
-					this.dockVisible = true;
-					this.syncTickLoop();
-				} else {
-					// Session finished while page was closed
-					this.isActive = false;
-					this.endAtMs = null;
-					this.remainingMs = 0;
-					void this.saveCurrentSession({ completed: true, notifyEmbed: false });
-				}
-			} else if (typeof parsed.remainingMs === 'number') {
-				this.remainingMs = Math.max(0, Math.min(this.durationMs, parsed.remainingMs));
-				if (this.activeContext && this.elapsedMs >= 1000) {
+			const restoredEntry = parsed.entry;
+			if (restoredEntry && typeof restoredEntry.durationMs === 'number' && restoredEntry.durationMs > 0) {
+				const now = Date.now();
+				this.tickNow = now;
+				this.entry = restoredEntry;
+				if (restoredEntry.startedAt !== null && restoredEntry.completedAt === null) {
+					if (readCountdown(restoredEntry, now).isComplete) {
+						void this.handleCountdownCompleted();
+					} else {
+						this.dockVisible = true;
+					}
+				} else if (this.activeContext && this.elapsedMs >= 1000) {
 					this.dockVisible = true;
 				}
 			}

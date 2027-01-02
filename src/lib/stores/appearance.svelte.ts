@@ -1,7 +1,24 @@
 import { trackEvent } from '$lib/analytics/posthog';
 
-export type BgPresetKey = 'aurora' | 'nebula' | 'emerald' | 'obsidian';
+export type BgPresetKey =
+	| 'aurora'
+	| 'nebula'
+	| 'emerald'
+	| 'obsidian'
+	| 'pagoda'
+	| 'dusk-sky'
+	| 'sakura-dusk'
+	| 'warm-amber';
 export type LinkPlatform = 'leetcode' | 'neetcode';
+
+export interface BgPreset {
+	label: string;
+	shortLabel: string;
+	css: string;
+	previewCss: string;
+	group: 'ambient' | 'scene';
+	isImage?: boolean;
+}
 
 export interface AppearanceSettings {
 	title: string;
@@ -20,29 +37,69 @@ export interface AppearanceSettings {
 export const KEY_APPEARANCE = 'dsa_appearance_v2';
 export const KEY_LINK_PLATFORM = 'dsa_link_platform';
 
-export const BG_PRESETS: Record<BgPresetKey, { label: string; css: string; previewCss: string }> = {
+export const BG_PRESETS: Record<BgPresetKey, BgPreset> = {
 	aurora: {
 		label: 'Midnight Aurora',
+		shortLabel: 'Midnight',
+		group: 'ambient',
 		css: 'radial-gradient(circle at 16% 18%, rgba(37, 99, 235, 0.55) 0%, transparent 48%), radial-gradient(circle at 84% 22%, rgba(16, 185, 129, 0.36) 0%, transparent 46%), radial-gradient(circle at 52% 88%, rgba(99, 102, 241, 0.45) 0%, #070a10 68%)',
 		previewCss:
 			'radial-gradient(circle at 18% 20%, #1d4ed8 0%, transparent 55%), radial-gradient(circle at 82% 28%, #0f766e 0%, transparent 50%), radial-gradient(circle at 50% 85%, #4338ca 0%, #070a10 70%)'
 	},
 	nebula: {
 		label: 'Cosmic Nebula',
+		shortLabel: 'Cosmic',
+		group: 'ambient',
 		css: 'radial-gradient(circle at 20% 22%, rgba(147, 51, 234, 0.52) 0%, transparent 50%), radial-gradient(circle at 82% 72%, rgba(219, 39, 119, 0.40) 0%, transparent 48%), radial-gradient(circle at 60% 14%, rgba(37, 99, 235, 0.42) 0%, #080712 72%)',
 		previewCss:
 			'radial-gradient(circle at 22% 25%, #7e22ce 0%, transparent 52%), radial-gradient(circle at 80% 70%, #be185d 0%, transparent 50%), radial-gradient(circle at 60% 15%, #1d4ed8 0%, #090714 75%)'
 	},
 	emerald: {
 		label: 'Emerald Dusk',
+		shortLabel: 'Emerald',
+		group: 'ambient',
 		css: 'radial-gradient(circle at 14% 78%, rgba(5, 150, 105, 0.48) 0%, transparent 52%), radial-gradient(circle at 85% 18%, rgba(2, 132, 199, 0.44) 0%, transparent 48%), linear-gradient(135deg, #06131a 0%, #070a10 100%)',
 		previewCss:
 			'radial-gradient(circle at 15% 75%, #047857 0%, transparent 55%), radial-gradient(circle at 85% 20%, #0369a1 0%, transparent 52%), linear-gradient(135deg, #06131a, #070b12)'
 	},
 	obsidian: {
 		label: 'Minimal Obsidian',
+		shortLabel: 'Minimal',
+		group: 'ambient',
 		css: 'radial-gradient(circle at 50% -10%, rgba(51, 65, 85, 0.55) 0%, #070a10 70%)',
 		previewCss: 'radial-gradient(circle at 50% 0%, #1e293b 0%, #070a10 75%)'
+	},
+	pagoda: {
+		label: 'Autumn Pagoda',
+		shortLabel: 'Pagoda',
+		group: 'scene',
+		isImage: true,
+		css: 'url("/assets/backdrops/pagoda.webp")',
+		previewCss: 'url("/assets/backdrops/pagoda.webp") center / cover no-repeat'
+	},
+	'dusk-sky': {
+		label: 'Dusk Skyline',
+		shortLabel: 'Dusk',
+		group: 'scene',
+		isImage: true,
+		css: 'url("/assets/backdrops/dusk-sky.webp")',
+		previewCss: 'url("/assets/backdrops/dusk-sky.webp") center / cover no-repeat'
+	},
+	'sakura-dusk': {
+		label: 'Sakura Lantern',
+		shortLabel: 'Sakura',
+		group: 'scene',
+		isImage: true,
+		css: 'url("/assets/backdrops/sakura-dusk.webp")',
+		previewCss: 'url("/assets/backdrops/sakura-dusk.webp") center / cover no-repeat'
+	},
+	'warm-amber': {
+		label: 'Warm Amber',
+		shortLabel: 'Amber',
+		group: 'scene',
+		isImage: true,
+		css: 'url("/assets/backdrops/warm-amber.webp")',
+		previewCss: 'url("/assets/backdrops/warm-amber.webp") center / cover no-repeat'
 	}
 };
 
@@ -115,11 +172,8 @@ export function sanitizeAppearance(raw: unknown): AppearanceSettings {
 	}
 	const obj = raw as Partial<AppearanceSettings>;
 	const preset =
-		obj.bgPreset === 'aurora' ||
-		obj.bgPreset === 'nebula' ||
-		obj.bgPreset === 'emerald' ||
-		obj.bgPreset === 'obsidian'
-			? obj.bgPreset
+		typeof obj.bgPreset === 'string' && Object.prototype.hasOwnProperty.call(BG_PRESETS, obj.bgPreset)
+			? (obj.bgPreset as BgPresetKey)
 			: DEFAULT_APPEARANCE.bgPreset;
 
 	return {
@@ -147,6 +201,13 @@ class AppearanceStore {
 	settings = $state<AppearanceSettings>({ ...DEFAULT_APPEARANCE });
 	linkPlatform = $state<LinkPlatform>('leetcode');
 	private initialized = false;
+
+	readonly hasCustomBgImage = $derived.by(() =>
+		Boolean(
+			(this.settings.bgImage && sanitizeBgImageUrl(this.settings.bgImage)) ||
+				BG_PRESETS[this.settings.bgPreset]?.isImage
+		)
+	);
 
 	readonly effectiveBackgroundImage = $derived.by(() => {
 		if (this.settings.bgImage) {

@@ -338,187 +338,6 @@
 		<span class="os-sheet-pill" aria-hidden="true"></span>
 	</button>
 
-	<header class="os-sheet-head">
-		<div class="os-sheet-head-left">
-			<div class="os-note-anchor-wrap">
-				<button
-					bind:this={switcherBtnEl}
-					type="button"
-					class="os-sheet-pill-btn os-sheet-switcher-btn"
-					aria-expanded="false"
-					popovertarget="os-note-switcher-pop"
-					title="Switch active note"
-				>
-					<svg class="os-note-ico" viewBox="0 0 24 24" aria-hidden="true">
-						<path d="M12 20h9M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
-					</svg>
-					<span class="os-sheet-switcher-title">{currentTarget?.title ?? 'Select a note'}</span>
-					<svg class="os-note-ico os-note-ico--xs" viewBox="0 0 24 24" aria-hidden="true">
-						<path d="m6 9 6 6 6-6" />
-					</svg>
-				</button>
-
-				<div
-					bind:this={switcherPopoverEl}
-					id="os-note-switcher-pop"
-					class="os-note-popover os-note-popover--switcher"
-					popover="auto"
-				>
-					<div class="os-switcher-search-wrap">
-						<label class="cr-search os-switcher-search-box">
-							<svg class="os-note-ico os-note-ico--xs" viewBox="0 0 24 24" aria-hidden="true">
-								<circle cx="11" cy="11" r="7" />
-								<path d="m16 16 5 5" />
-							</svg>
-							<input
-								bind:this={switcherSearchEl}
-								type="search"
-								placeholder="Search notes, topics, #tags…"
-								aria-label="Filter saved notes"
-								autocomplete="off"
-								bind:value={switcherQuery}
-							/>
-						</label>
-					</div>
-
-					<div class="os-switcher-list" role="group" aria-label="Available notes">
-						{#if contextTarget && contextTarget.noteKey !== currentTarget?.noteKey}
-							<button
-								type="button"
-								class="os-switcher-item"
-								onclick={() => contextTarget && selectTarget(contextTarget)}
-							>
-								<span class="os-switcher-item-top">
-									<strong>{contextTarget.title}</strong>
-									<span class="os-switcher-badge">Current</span>
-								</span>
-								<span class="os-switcher-item-sub">
-									{contextTarget.subtitle || 'Return to active question'}
-								</span>
-							</button>
-						{/if}
-
-						{#if filteredNotes.length > 0}
-							<div class="os-note-popover-head">Saved notes ({savedNotes.length})</div>
-							{#each filteredNotes as note (note.key)}
-								{@const itemTitle = resolveNoteTitle(note)}
-								{@const snippet = getNoteSnippet(note.markdown, 68)}
-								<button
-									type="button"
-									class="os-switcher-item"
-									aria-current={currentTarget?.noteKey === note.key ? 'true' : undefined}
-									onclick={() => selectTarget(noteToTarget(note))}
-								>
-									<span class="os-switcher-item-top">
-										<strong>{itemTitle}</strong>
-										<span class="os-switcher-badge">{scopeBadgeLabel(note)}</span>
-									</span>
-									<span class="os-switcher-item-sub">
-										<span>{snippet || 'Tagged note'}</span>
-										<span class="os-switcher-time">{formatRelativeNoteTime(note.updatedAt)}</span>
-									</span>
-								</button>
-							{/each}
-						{:else if switcherQuery.trim()}
-							<p class="os-switcher-empty">No saved notes match "{switcherQuery.trim()}".</p>
-						{:else}
-							<p class="os-switcher-empty">No saved notes yet.</p>
-						{/if}
-					</div>
-				</div>
-			</div>
-
-			<div class="os-note-anchor-wrap">
-				<button
-					bind:this={newNoteBtnEl}
-					type="button"
-					class="os-sheet-pill-btn"
-					aria-expanded="false"
-					popovertarget="os-new-note-pop"
-					title="Create a new study note"
-				>
-					<span aria-hidden="true">+</span>
-					<span>New note</span>
-					<svg class="os-note-ico os-note-ico--xs" viewBox="0 0 24 24" aria-hidden="true">
-						<path d="m6 9 6 6 6-6" />
-					</svg>
-				</button>
-
-				<div
-					bind:this={newNotePopoverEl}
-					id="os-new-note-pop"
-					class="os-note-popover os-note-popover--new"
-					popover="auto"
-				>
-					<form class="os-new-note-form" onsubmit={(e) => createCustomNote(e)}>
-						<label class="os-note-popover-label" for="os-new-note-title">New study note</label>
-						<div class="os-new-note-row">
-							<input
-								bind:this={newNoteInputEl}
-								id="os-new-note-title"
-								type="text"
-								class="os-switcher-search"
-								maxlength="80"
-								placeholder="Note title (e.g. System Design Checklist)…"
-								bind:value={newNoteTitle}
-							/>
-							<button type="submit" class="os-new-note-create">Create</button>
-						</div>
-					</form>
-					<div class="os-note-popover-sep"></div>
-					<div class="os-note-popover-head">Start from template</div>
-					<div class="os-note-popover-list">
-						{#each NOTE_TEMPLATES as tpl (tpl.id)}
-							<button
-								type="button"
-								class="os-note-popover-item"
-								onclick={() => createCustomNote(undefined, tpl.content, tpl.label)}
-							>
-								<span class="os-note-popover-glyph">+</span>
-								<span>{tpl.label}</span>
-							</button>
-						{/each}
-					</div>
-				</div>
-			</div>
-		</div>
-
-		<div class="os-sheet-head-right">
-			{#if resolvedGuideHref}
-				<a class="os-sheet-pill-btn os-sheet-open-link" href={resolvedGuideHref} onclick={handleNavigate}>
-					<span>Guide</span>
-					<svg class="os-note-ico os-note-ico--xs" viewBox="0 0 24 24" aria-hidden="true">
-						<path d="M7 17 17 7M9 7h8v8" />
-					</svg>
-				</a>
-			{/if}
-			{#if activePath !== '/notes'}
-				<a
-					class="os-sheet-pill-btn os-sheet-open-link"
-					href={currentTarget ? `/notes?key=${encodeURIComponent(currentTarget.noteKey)}` : '/notes'}
-					onclick={handleNavigate}
-				>
-					<span>Open in Notes</span>
-					<svg class="os-note-ico os-note-ico--xs" viewBox="0 0 24 24" aria-hidden="true">
-						<path d="M7 17 17 7M9 7h8v8" />
-					</svg>
-				</a>
-			{/if}
-
-			<button
-				type="button"
-				class="os-sheet-close"
-				aria-label="Close notes drawer"
-				title="Close (Esc)"
-				onclick={() => sheet.close(dialogEl)}
-			>
-				<svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-					<path d="M2.5 2.5l9 9M11.5 2.5l-9 9" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" />
-				</svg>
-			</button>
-		</div>
-	</header>
-
 	<div class="os-sheet-body">
 		{#if open && currentTarget}
 			<NoteEditor
@@ -530,7 +349,198 @@
 				autoFocus={true}
 				{expanded}
 				onToggleExpand={toggleExpanded}
-			/>
+			>
+				{#snippet headerLeading()}
+					<div class="os-note-anchor-wrap">
+						<button
+							bind:this={switcherBtnEl}
+							type="button"
+							class="os-sheet-pill-btn os-sheet-switcher-btn"
+							aria-expanded="false"
+							popovertarget="os-note-switcher-pop"
+							title="Switch active note"
+						>
+							<svg class="os-note-ico" viewBox="0 0 24 24" aria-hidden="true">
+								<path d="M12 20h9M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
+							</svg>
+							<span class="os-sheet-switcher-title">{currentTarget?.title ?? 'Select a note'}</span>
+							<svg class="os-note-ico os-note-ico--xs" viewBox="0 0 24 24" aria-hidden="true">
+								<path d="m6 9 6 6 6-6" />
+							</svg>
+						</button>
+
+						<div
+							bind:this={switcherPopoverEl}
+							id="os-note-switcher-pop"
+							class="os-note-popover os-note-popover--switcher"
+							popover="auto"
+						>
+							<div class="os-switcher-search-wrap">
+								<label class="cr-search os-switcher-search-box">
+									<svg class="os-note-ico os-note-ico--xs" viewBox="0 0 24 24" aria-hidden="true">
+										<circle cx="11" cy="11" r="7" />
+										<path d="m16 16 5 5" />
+									</svg>
+									<input
+										bind:this={switcherSearchEl}
+										type="search"
+										placeholder="Search notes, topics, #tags…"
+										aria-label="Filter saved notes"
+										autocomplete="off"
+										bind:value={switcherQuery}
+									/>
+								</label>
+							</div>
+
+							<div class="os-switcher-list" role="group" aria-label="Available notes">
+								{#if contextTarget && contextTarget.noteKey !== currentTarget?.noteKey}
+									<button
+										type="button"
+										class="os-switcher-item"
+										onclick={() => contextTarget && selectTarget(contextTarget)}
+									>
+										<span class="os-switcher-item-top">
+											<strong>{contextTarget.title}</strong>
+											<span class="os-switcher-badge">Current</span>
+										</span>
+										<span class="os-switcher-item-sub">
+											{contextTarget.subtitle || 'Return to active question'}
+										</span>
+									</button>
+								{/if}
+
+								{#if filteredNotes.length > 0}
+									<div class="os-note-popover-head">Saved notes ({savedNotes.length})</div>
+									{#each filteredNotes as note (note.key)}
+										{@const itemTitle = resolveNoteTitle(note)}
+										{@const snippet = getNoteSnippet(note.markdown, 68)}
+										<button
+											type="button"
+											class="os-switcher-item"
+											aria-current={currentTarget?.noteKey === note.key ? 'true' : undefined}
+											onclick={() => selectTarget(noteToTarget(note))}
+										>
+											<span class="os-switcher-item-top">
+												<strong>{itemTitle}</strong>
+												<span class="os-switcher-badge">{scopeBadgeLabel(note)}</span>
+											</span>
+											<span class="os-switcher-item-sub">
+												<span>{snippet || 'Tagged note'}</span>
+												<span class="os-switcher-time">{formatRelativeNoteTime(note.updatedAt)}</span>
+											</span>
+										</button>
+									{/each}
+								{:else if switcherQuery.trim()}
+									<p class="os-switcher-empty">No saved notes match "{switcherQuery.trim()}".</p>
+								{:else}
+									<p class="os-switcher-empty">No saved notes yet.</p>
+								{/if}
+							</div>
+						</div>
+					</div>
+
+					<div class="os-note-anchor-wrap">
+						<button
+							bind:this={newNoteBtnEl}
+							type="button"
+							class="os-sheet-pill-btn os-sheet-icon-btn"
+							aria-label="Create a new study note"
+							aria-expanded="false"
+							popovertarget="os-new-note-pop"
+							title="New note"
+						>
+							<svg class="os-note-ico" viewBox="0 0 24 24" aria-hidden="true">
+								<path d="M12 5v14M5 12h14" />
+							</svg>
+						</button>
+
+						<div
+							bind:this={newNotePopoverEl}
+							id="os-new-note-pop"
+							class="os-note-popover os-note-popover--new"
+							popover="auto"
+						>
+							<form class="os-new-note-form" onsubmit={(e) => createCustomNote(e)}>
+								<label class="os-note-popover-label" for="os-new-note-title">New study note</label>
+								<div class="os-new-note-row">
+									<input
+										bind:this={newNoteInputEl}
+										id="os-new-note-title"
+										type="text"
+										class="os-switcher-search"
+										maxlength="80"
+										placeholder="Note title (e.g. System Design Checklist)…"
+										bind:value={newNoteTitle}
+									/>
+									<button type="submit" class="os-new-note-create">Create</button>
+								</div>
+							</form>
+							<div class="os-note-popover-sep"></div>
+							<div class="os-note-popover-head">Start from template</div>
+							<div class="os-note-popover-list">
+								{#each NOTE_TEMPLATES as tpl (tpl.id)}
+									<button
+										type="button"
+										class="os-note-popover-item"
+										onclick={() => createCustomNote(undefined, tpl.content, tpl.label)}
+									>
+										<span class="os-note-popover-glyph">+</span>
+										<span>{tpl.label}</span>
+									</button>
+								{/each}
+							</div>
+						</div>
+					</div>
+				{/snippet}
+
+				{#snippet headerTrailing()}
+					{#if resolvedGuideHref}
+						<a
+							class="os-sheet-pill-btn os-sheet-open-link"
+							href={resolvedGuideHref}
+							onclick={handleNavigate}
+							title="Open problem guide"
+						>
+							<span>Guide</span>
+							<svg class="os-note-ico os-note-ico--xs" viewBox="0 0 24 24" aria-hidden="true">
+								<path d="M7 17 17 7M9 7h8v8" />
+							</svg>
+						</a>
+					{/if}
+					{#if activePath !== '/notes'}
+						<a
+							class="os-sheet-pill-btn os-sheet-icon-btn os-sheet-open-link"
+							href={currentTarget
+								? `/notes?key=${encodeURIComponent(currentTarget.noteKey)}`
+								: '/notes'}
+							onclick={handleNavigate}
+							aria-label="Open in Notes"
+							title="Open in Notes"
+						>
+							<svg class="os-note-ico os-note-ico--xs" viewBox="0 0 24 24" aria-hidden="true">
+								<path d="M7 17 17 7M9 7h8v8" />
+							</svg>
+						</a>
+					{/if}
+
+					<button
+						type="button"
+						class="os-sheet-close"
+						aria-label="Close notes drawer"
+						title="Close (Esc)"
+						onclick={() => sheet.close(dialogEl)}
+					>
+						<svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+							<path
+								d="M2.5 2.5l9 9M11.5 2.5l-9 9"
+								stroke="currentColor"
+								stroke-width="1.65"
+								stroke-linecap="round"
+							/>
+						</svg>
+					</button>
+				{/snippet}
+			</NoteEditor>
 		{/if}
 	</div>
 </dialog>

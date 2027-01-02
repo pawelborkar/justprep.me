@@ -1,0 +1,43 @@
+{
+  "manifest_version": 3,
+  "name": "Prepin Bridge — LeetCode & NeetCode Submit Helper",
+  "version": "1.0.0",
+  "description": "One-click code transfer from Prepin's built-in editor into your logged-in LeetCode or NeetCode problem tab.",
+  "permissions": [
+    "storage",
+    "scripting",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://leetcode.com/*",
+    "https://neetcode.io/*"
+  ],
+  "action": {},
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://prepin.pawel.in/*",
+        "https://prepin.pages.dev/*",
+        "http://localhost/*",
+        "http://127.0.0.1/*"
+      ],
+      "js": [
+        "prepin-bridge.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://leetcode.com/problems/*",
+        "https://neetcode.io/problems/*"
+      ],
+      "js": [
+        "target-inject.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

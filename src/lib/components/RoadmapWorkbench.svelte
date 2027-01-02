@@ -44,6 +44,7 @@
 	import { dashboardGoalsStore } from '$lib/stores/dashboardGoals.svelte';
 	import { focusStore } from '$lib/stores/focus.svelte';
 	import { QUEUE_KEY, localDateKey, roadmapStore, storage } from '$lib/stores/roadmap.svelte';
+	import { codeStore } from '$lib/stores/code.svelte';
 	import { createSolvedSrsCard, getExerciseDueStatus } from '$lib/srs/fsrs';
 	import { studyStore } from '$lib/stores/study.svelte';
 	import { viceStore } from '$lib/stores/vice.svelte';
@@ -1215,7 +1216,7 @@
 		</nav>
 	{/snippet}
 
-	{#snippet children({ openReviewDialog, openNotesDrawer, openSettingsModal, activeNoteKey })}
+	{#snippet children({ openReviewDialog, openNotesDrawer, openSettingsModal, openCodeDrawer, activeNoteKey, activeCodePKey })}
 		<!-- TOP HEADER BAR (.glass-surface) -->
 		<header class="glass-surface wb-header-bar">
 			<div class="wb-header-left">
@@ -3100,6 +3101,7 @@
 										{@const isOpen = openQuestions.has(item.id)}
 										{@const itemNoteKey = `item:${item.pKey}`}
 										{@const hasNote = studyStore.hasNote(itemNoteKey)}
+										{@const hasCode = codeStore.hasAnySolution(item.pKey)}
 										{@const noteSnippet = hasNote
 											? getNoteSnippet(studyStore.getNote(itemNoteKey)?.markdown ?? '')
 											: ''}
@@ -3197,6 +3199,37 @@
 														<button
 															type="button"
 															class="eq-pencil-btn"
+															class:has-note={hasCode}
+															aria-pressed={activeCodePKey === item.pKey}
+															title={hasCode
+																? `Open saved code for ${item.title}`
+																: `Write code for ${item.title}`}
+															aria-label={hasCode
+																? `Edit saved code for ${item.title}`
+																: `Write code for ${item.title}`}
+															onclick={() =>
+																openCodeDrawer({
+																	pKey: item.pKey,
+																	title: item.title,
+																	category: item.category,
+																	difficulty: item.difficulty,
+																	brief: item.brief,
+																	slug: item.slug,
+																	ref: item.ref,
+																	code: item.code,
+																	lists: item.lists,
+																	href: qHref,
+																	subtitle: mod.name
+																})}
+														>
+															<svg class="cr-ico cr-ico--xs" aria-hidden="true"><use href="#cr-i-code" /></svg>
+															{#if hasCode}
+																<span class="eq-pencil-dot" aria-hidden="true"></span>
+															{/if}
+														</button>
+														<button
+															type="button"
+															class="eq-pencil-btn"
 															class:has-note={hasNote}
 															aria-pressed={activeNoteKey === itemNoteKey}
 															title={noteSnippet
@@ -3289,6 +3322,34 @@
 														</span>
 													</button>
 													<div class="cr-row-actions">
+														{#if mod.kind === 'coding' || item.code}
+															<button
+																type="button"
+																class="cr-note-btn"
+																class:cr-note-btn--filled={hasCode}
+																aria-pressed={activeCodePKey === item.pKey}
+																title={`Write code for ${item.title}`}
+																onclick={() =>
+																	openCodeDrawer({
+																		pKey: item.pKey,
+																		title: item.title,
+																		category: item.category,
+																		difficulty: item.difficulty,
+																		brief: item.brief,
+																		slug: item.slug,
+																		ref: item.ref,
+																		code: item.code,
+																		lists: item.lists,
+																		href: qHref,
+																		subtitle: mod.name
+																	})}
+															>
+																<svg class="cr-ico cr-ico--xs" aria-hidden="true"
+																	><use href="#cr-i-code" /></svg
+																>
+																<span>{hasCode ? 'Code •' : 'Code'}</span>
+															</button>
+														{/if}
 														<button
 															type="button"
 															class="cr-note-btn"

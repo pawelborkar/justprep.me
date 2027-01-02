@@ -2,6 +2,7 @@
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import { page } from '$app/state';
 	import { trackEvent } from '$lib/analytics/posthog';
+	import type { CodeDrawerTarget } from '$lib/components/CodeDrawer.svelte';
 	import type { NoteDrawerTarget } from '$lib/components/NotesDrawer.svelte';
 	import {
 		allQuestions,
@@ -13,6 +14,7 @@
 	import { DATA_STRUCTURE_ENTRIES, PATTERN_ENTRIES } from '$lib/seo/catalog';
 	import { appearanceStore } from '$lib/stores/appearance.svelte';
 	import { focusStore } from '$lib/stores/focus.svelte';
+	import { codeStore } from '$lib/stores/code.svelte';
 	import { notionStore } from '$lib/stores/notion.svelte';
 	import { roadmapStore, uniqueAllQuestions } from '$lib/stores/roadmap.svelte';
 	import { studyStore } from '$lib/stores/study.svelte';
@@ -34,7 +36,9 @@
 					openSyncDialog: () => void;
 					openNotesDrawer: (target: NoteDrawerTarget) => void;
 					openSettingsModal: () => void;
+					openCodeDrawer: (target: CodeDrawerTarget) => void;
 					activeNoteKey: string | null;
+					activeCodePKey: string | null;
 					rootEl: HTMLElement | undefined;
 					scrollEl: HTMLElement | undefined;
 				}
@@ -81,6 +85,10 @@
 	let settingsOpen = $state(false);
 	let settingsMounted = $state(false);
 
+	let codeDrawerOpen = $state(false);
+	let codeDrawerMounted = $state(false);
+	let codeDrawerTarget = $state<CodeDrawerTarget | null>(null);
+
 	let avatarFailed = $state(false);
 	$effect(() => {
 		void syncStore.user?.avatar_url;
@@ -105,6 +113,7 @@
 		if (activePath !== lastActivePath) {
 			lastActivePath = activePath;
 			notesDrawerOpen = false;
+			codeDrawerOpen = false;
 			closeMoreMenu();
 		}
 	});
@@ -176,6 +185,21 @@
 	export function openSettingsModal() {
 		settingsMounted = true;
 		settingsOpen = true;
+	}
+
+	export function openCodeDrawer(target: CodeDrawerTarget) {
+		if (codeDrawerOpen && codeDrawerTarget?.pKey === target.pKey) {
+			codeDrawerOpen = false;
+			return;
+		}
+		codeDrawerMounted = true;
+		codeDrawerTarget = target;
+		codeDrawerOpen = true;
+		trackEvent('code_drawer_opened', {
+			p_key: target.pKey,
+			category: target.category,
+			has_existing_code: codeStore.hasAnySolution(target.pKey)
+		});
 	}
 
 	function handleExportClick() {
@@ -277,6 +301,7 @@
 				// Ignore storage errors during backfill
 			}
 		});
+		void codeStore.ensureLoaded();
 
 		const mqMob = window.matchMedia?.('(max-width: 768px)');
 		if (mqMob) {
@@ -1106,7 +1131,9 @@
 					openSyncDialog,
 					openNotesDrawer,
 					openSettingsModal,
+					openCodeDrawer,
 					activeNoteKey: notesDrawerOpen ? (notesDrawerTarget?.noteKey ?? null) : null,
+					activeCodePKey: codeDrawerOpen ? (codeDrawerTarget?.pKey ?? null) : null,
 					rootEl,
 					scrollEl
 				})}
@@ -1204,6 +1231,18 @@
 			{activePath}
 			onClose={() => (notesDrawerOpen = false)}
 			onSelectTarget={(next) => (notesDrawerTarget = next)}
+		/>
+	{/await}
+{/if}
+
+{#if codeDrawerMounted}
+	{#await import('$lib/components/CodeDrawer.svelte') then { default: CodeDrawer }}
+		<CodeDrawer
+			open={codeDrawerOpen}
+			target={codeDrawerTarget}
+			{activePath}
+			onClose={() => (codeDrawerOpen = false)}
+			onSelectTarget={(next) => (codeDrawerTarget = next)}
 		/>
 	{/await}
 {/if}

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { trackEvent } from '$lib/analytics/posthog';
 	import AppShell from '$lib/components/AppShell.svelte';
+	import CodeEditor from '$lib/components/CodeEditor.svelte';
 	import NoteEditor from '$lib/components/NoteEditor.svelte';
 	import SeoHead from '$lib/components/SeoHead.svelte';
 	import { questionToCardSeed } from '$lib/data/interviewQuestions';
@@ -60,6 +61,10 @@
 	const highlightedCode = $derived(item.code ? highlightCode(item.code, codeLang).html : '');
 	const highlightedOutput = $derived(item.output ? highlightCode(item.output, codeLang).html : '');
 
+	const showCodeEditor = $derived(
+		entry.isDsa || item.kind === 'coding' || Boolean(item.code)
+	);
+	let codeSectionEl = $state<HTMLElement | undefined>();
 	const diffClass = (d: string) =>
 		d === 'Easy' ? 'cr-diff--easy' : d === 'Medium' ? 'cr-diff--medium' : d === 'Hard' ? 'cr-diff--hard' : '';
 
@@ -93,7 +98,7 @@
 		</nav>
 	{/snippet}
 
-	{#snippet children({ openNotesDrawer })}
+	{#snippet children({ openNotesDrawer, openCodeDrawer })}
 		<article class="cr-question-page">
 			<header class="cr-qp-header cr-glass">
 				<div class="cr-qp-badges">
@@ -156,6 +161,18 @@
 						<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-timer" /></svg>
 						<span>{qFocusing ? `Focusing · ${focusStore.formattedRemaining}` : 'Focus (25m)'}</span>
 					</button>
+
+					{#if showCodeEditor}
+						<button
+							type="button"
+							class="cr-btn"
+							onclick={() =>
+								codeSectionEl?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+						>
+							<svg class="cr-ico cr-ico--sm" aria-hidden="true"><use href="#cr-i-code" /></svg>
+							<span>Write Code</span>
+						</button>
+					{/if}
 
 					{#if item.ref}
 						<a
@@ -353,6 +370,41 @@
 					{/if}
 				</div>
 			</section>
+
+			{#if showCodeEditor}
+				<section
+					bind:this={codeSectionEl}
+					class="cr-qp-card cr-glass"
+					aria-label="Built-in code editor"
+				>
+					<CodeEditor
+						pKey={entry.pKey}
+						title={item.title}
+						category={primaryCategory.category}
+						difficulty={item.difficulty}
+						brief={item.brief}
+						slug={item.slug}
+						ref={item.ref}
+						code={item.code}
+						lists={item.lists}
+						variant="embedded"
+						onPopOut={() =>
+							openCodeDrawer({
+								pKey: entry.pKey,
+								title: item.title,
+								category: primaryCategory.category,
+								difficulty: item.difficulty,
+								brief: item.brief,
+								slug: item.slug,
+								ref: item.ref,
+								code: item.code,
+								lists: item.lists,
+								href: entry.path,
+								subtitle: primaryCategory.navLabel
+							})}
+					/>
+				</section>
+			{/if}
 
 			<section class="cr-qp-card cr-glass" aria-label="Personal Markdown notes">
 				<NoteEditor

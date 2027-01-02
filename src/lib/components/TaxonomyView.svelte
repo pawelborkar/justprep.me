@@ -14,6 +14,7 @@
 	} from '$lib/seo/catalog';
 	import { buildTaxonomyJsonLd } from '$lib/seo/head';
 	import { formatFocusDuration } from '$lib/focus/protocol';
+	import { codeStore } from '$lib/stores/code.svelte';
 	import { focusStore } from '$lib/stores/focus.svelte';
 	import { roadmapStore } from '$lib/stores/roadmap.svelte';
 	import { studyStore } from '$lib/stores/study.svelte';
@@ -153,7 +154,7 @@
 		</nav>
 	{/snippet}
 
-	{#snippet children({ openNotesDrawer, activeNoteKey })}
+	{#snippet children({ openNotesDrawer, openCodeDrawer, activeNoteKey, activeCodePKey })}
 		<div class="cr-intro">
 			<div class="cr-heading-row">
 				<div class="cr-title-group">
@@ -276,6 +277,7 @@
 						{@const qFocusMs = focusStore.getQuestionFocusMs(prob.item.pKey)}
 						{@const itemNoteKey = `item:${prob.pKey}`}
 						{@const hasNote = studyStore.hasNote(itemNoteKey)}
+						{@const hasCode = codeStore.hasAnySolution(prob.pKey)}
 						{@const noteSnippet = hasNote
 							? getNoteSnippet(studyStore.getNote(itemNoteKey)?.markdown ?? '')
 							: ''}
@@ -348,6 +350,34 @@
 								</div>
 
 								<div class="cr-row-actions">
+									<button
+										type="button"
+										class="cr-note-btn cr-note-btn--icon"
+										class:cr-note-btn--filled={hasCode}
+										aria-pressed={activeCodePKey === prob.pKey}
+										title={hasCode
+											? `Open saved code for ${prob.item.title}`
+											: `Write code for ${prob.item.title}`}
+										aria-label={hasCode
+											? `Edit saved code for ${prob.item.title}`
+											: `Write code for ${prob.item.title}`}
+										onclick={() =>
+											openCodeDrawer({
+												pKey: prob.pKey,
+												title: prob.item.title,
+												category: prob.item.category,
+												difficulty: prob.item.difficulty,
+												brief: prob.item.brief,
+												slug: prob.item.slug,
+												ref: prob.item.ref,
+												code: prob.item.code,
+												lists: prob.lists,
+												href: prob.path,
+												subtitle: entry.name
+											})}
+									>
+										<svg class="cr-ico cr-ico--xs" aria-hidden="true"><use href="#cr-i-code" /></svg>
+									</button>
 									<button
 										type="button"
 										class="cr-note-btn cr-note-btn--icon"

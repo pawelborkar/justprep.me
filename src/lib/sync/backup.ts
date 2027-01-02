@@ -1,5 +1,6 @@
 import {
 	getStudyDB,
+	type CodeSolutionRecord,
 	type NoteRecord,
 	type SrsCardRecord,
 	type SrsRevlogRecord
@@ -34,6 +35,7 @@ export interface WorkspaceSnapshot {
 	notes: NoteRecord[];
 	cards: SrsCardRecord[];
 	revlogs: SrsRevlogRecord[];
+	solutions?: CodeSolutionRecord[];
 }
 
 export function readLocalStorageSnapshot(): Record<string, unknown> {
@@ -52,9 +54,14 @@ export function readLocalStorageSnapshot(): Record<string, unknown> {
 
 export async function exportWorkspaceSnapshot(): Promise<WorkspaceSnapshot> {
 	const db = getStudyDB();
-	const [notes, cards, revlogs] = db
-		? await Promise.all([db.notes.toArray(), db.cards.toArray(), db.revlogs.toArray()])
-		: [[], [], []];
+	const [notes, cards, revlogs, solutions] = db
+		? await Promise.all([
+				db.notes.toArray(),
+				db.cards.toArray(),
+				db.revlogs.toArray(),
+				db.solutions.toArray()
+			])
+		: [[], [], [], []];
 
 	return {
 		version: 2,
@@ -62,7 +69,8 @@ export async function exportWorkspaceSnapshot(): Promise<WorkspaceSnapshot> {
 		localStorage: readLocalStorageSnapshot(),
 		notes,
 		cards,
-		revlogs
+		revlogs,
+		solutions
 	};
 }
 
@@ -149,7 +157,25 @@ export function isValidSnapshot(data: unknown): data is WorkspaceSnapshot {
 			typeof r.reviewAt === 'number' &&
 			Number.isFinite(r.reviewAt)
 	);
-	return validRevlogs;
+	if (!validRevlogs) return false;
+
+	if (obj.solutions !== undefined) {
+		if (!Array.isArray(obj.solutions)) return false;
+		const validSolutions = obj.solutions.every(
+			(s) =>
+				isPlainObject(s) &&
+				typeof s.key === 'string' &&
+				s.key.length > 0 &&
+				typeof s.pKey === 'string' &&
+				typeof s.language === 'string' &&
+				typeof s.code === 'string' &&
+				typeof s.updatedAt === 'number' &&
+				Number.isFinite(s.updatedAt)
+		);
+		if (!validSolutions) return false;
+	}
+
+	return true;
 }
 
 /**
@@ -188,15 +214,23 @@ export async function mergeWorkspaceSnapshot(
 
 	if (!db) return { notes: 0, cards: 0, revlogs: 0 };
 
+	const incomingSolutions = Array.isArray(incoming.solutions) ? incoming.solutions : [];
+
 	if (mode === 'replace') {
-		await db.transaction('rw', db.notes, db.cards, db.revlogs, async () => {
-			await Promise.all([db.notes.clear(), db.cards.clear(), db.revlogs.clear()]);
+		await db.transaction('rw', db.notes, db.cards, db.revlogs, db.solutions, async () => {
+			await Promise.all([
+				db.notes.clear(),
+				db.cards.clear(),
+				db.revlogs.clear(),
+				db.solutions.clear()
+			]);
 			if (incoming.notes.length) await db.notes.bulkPut(incoming.notes);
 			if (incoming.cards.length) await db.cards.bulkPut(incoming.cards);
 			if (incoming.revlogs.length) {
 				const stripped = incoming.revlogs.map(({ id: _id, ...rest }) => rest);
 				await db.revlogs.bulkAdd(stripped);
 			}
+			if (incomingSolutions.length) await db.solutions.bulkPut(incomingSolutions);
 		});
 		return {
 			notes: incoming.notes.length,
@@ -205,10 +239,11 @@ export async function mergeWorkspaceSnapshot(
 		};
 	}
 
-	const [localNotes, localCards, localRevlogs] = await Promise.all([
+	const [localNotes, localCards, localRevlogs, localSolutions] = await Promise.all([
 		db.notes.toArray(),
 		db.cards.toArray(),
-		db.revlogs.toArray()
+		db.revlogs.toArray(),
+		db.solutions.toArray()
 	]);
 
 	const noteMap = new Map(localNotes.map((n) => [n.key, n]));
@@ -227,6 +262,14 @@ export async function mergeWorkspaceSnapshot(
 		}
 	}
 
+	const solutionMap = new Map(localSolutions.map((s) => [s.key, s]));
+	for (const s of incomingSolutions) {
+		const prev = solutionMap.get(s.key);
+		if (!prev || (s.updatedAt ?? 0) > (prev.updatedAt ?? 0)) {
+			solutionMap.set(s.key, s);
+		}
+	}
+
 	const revKeys = new Set(localRevlogs.map((r) => `${r.key}:${r.reviewAt}`));
 	const newRevs: Omit<SrsRevlogRecord, 'id'>[] = [];
 	for (const r of incoming.revlogs) {
@@ -240,10 +283,12 @@ export async function mergeWorkspaceSnapshot(
 
 	const mergedNotes = [...noteMap.values()];
 	const mergedCards = [...cardMap.values()];
-	await db.transaction('rw', db.notes, db.cards, db.revlogs, async () => {
+	const mergedSolutions = [...solutionMap.values()];
+	await db.transaction('rw', db.notes, db.cards, db.revlogs, db.solutions, async () => {
 		if (mergedNotes.length) await db.notes.bulkPut(mergedNotes);
 		if (mergedCards.length) await db.cards.bulkPut(mergedCards);
 		if (newRevs.length) await db.revlogs.bulkAdd(newRevs);
+		if (mergedSolutions.length) await db.solutions.bulkPut(mergedSolutions);
 	});
 
 	return {

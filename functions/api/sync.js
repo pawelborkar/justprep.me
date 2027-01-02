@@ -18,6 +18,7 @@ const MAX_SYNC_BODY_BYTES = 2 * 1024 * 1024; // 2 MB
 const MAX_NOTES_PER_SYNC = 2000;
 const MAX_CARDS_PER_SYNC = 2000;
 const MAX_REVLOGS_PER_SYNC = 5000;
+const MAX_SOLUTIONS_PER_SYNC = 2000;
 const MAX_KV_PER_SYNC = 50;
 const MAX_KEY_LENGTH = 256;
 const MAX_RECORD_JSON_CHARS = 65_536;
@@ -85,7 +86,7 @@ function safeParse(raw) {
  * @param {number} since
  */
 async function fetchDeltasSince(db, userId, since) {
-	const [notesRes, cardsRes, revlogsRes, kvRes] = await db.batch([
+	const [notesRes, cardsRes, revlogsRes, kvRes, solutionsRes] = await db.batch([
 		db
 			.prepare(
 				'SELECT key, data_json, updated_at, deleted_at, server_seq FROM notes WHERE user_id = ? AND server_seq > ?'
@@ -104,6 +105,11 @@ async function fetchDeltasSince(db, userId, since) {
 		db
 			.prepare(
 				'SELECT key, data_json, updated_at, server_seq FROM kv WHERE user_id = ? AND server_seq > ?'
+			)
+			.bind(userId, since),
+		db
+			.prepare(
+				'SELECT key, data_json, updated_at, deleted_at, server_seq FROM solutions WHERE user_id = ? AND server_seq > ?'
 			)
 			.bind(userId, since)
 	]);
@@ -138,7 +144,14 @@ async function fetchDeltasSince(db, userId, since) {
 				value: safeParse(r.data_json),
 				updatedAt: Number(r.updated_at),
 				serverSeq: Number(r.server_seq)
-			}))
+			})),
+		solutions: (solutionsRes?.results ?? []).map((/** @type {any} */ r) => ({
+			key: r.key,
+			record: safeParse(r.data_json),
+			updatedAt: Number(r.updated_at),
+			deletedAt: r.deleted_at !== null && r.deleted_at !== undefined ? Number(r.deleted_at) : null,
+			serverSeq: Number(r.server_seq)
+		}))
 	};
 }
 
@@ -162,7 +175,8 @@ export async function onRequestGet({ request, env }) {
 			notes: [],
 			cards: [],
 			revlogs: [],
-			kv: []
+			kv: [],
+			solutions: []
 		});
 	}
 
@@ -193,7 +207,8 @@ export async function onRequestPost(context) {
 		(body.notes !== undefined && !Array.isArray(body.notes)) ||
 		(body.cards !== undefined && !Array.isArray(body.cards)) ||
 		(body.revlogs !== undefined && !Array.isArray(body.revlogs)) ||
-		(body.kv !== undefined && !Array.isArray(body.kv))
+		(body.kv !== undefined && !Array.isArray(body.kv)) ||
+		(body.solutions !== undefined && !Array.isArray(body.solutions))
 	) {
 		return jsonResponse({ error: 'Invalid sync collection format.' }, 400);
 	}
@@ -206,12 +221,14 @@ export async function onRequestPost(context) {
 	const cards = body.cards ?? [];
 	const revlogs = body.revlogs ?? [];
 	const kv = body.kv ?? [];
+	const solutions = body.solutions ?? [];
 
 	if (
 		notes.length > MAX_NOTES_PER_SYNC ||
 		cards.length > MAX_CARDS_PER_SYNC ||
 		revlogs.length > MAX_REVLOGS_PER_SYNC ||
-		kv.length > MAX_KV_PER_SYNC
+		kv.length > MAX_KV_PER_SYNC ||
+		solutions.length > MAX_SOLUTIONS_PER_SYNC
 	) {
 		return jsonResponse({ error: 'Sync batch exceeds allowed item limits.' }, 400);
 	}
@@ -293,6 +310,26 @@ export async function onRequestPost(context) {
 		});
 	}
 
+	const validatedSolutions = [];
+	for (const s of solutions) {
+		if (!isPlainObject(s)) return jsonResponse({ error: 'Invalid solution delta.' }, 400);
+		const key = sanitizeSyncKey(s.key);
+		if (!key) return jsonResponse({ error: 'Invalid solution key.' }, 400);
+		const deletedAt = s.deletedAt ? clampClientTimestamp(s.deletedAt, now) : null;
+		const updatedAt = clampClientTimestamp(s.updatedAt, now);
+		let dataJson = null;
+		if (!deletedAt) {
+			if (!isPlainObject(s.record)) {
+				return jsonResponse({ error: 'Invalid solution record.' }, 400);
+			}
+			dataJson = JSON.stringify(s.record);
+			if (dataJson.length > MAX_RECORD_JSON_CHARS) {
+				return jsonResponse({ error: 'Solution record exceeds size limit.' }, 400);
+			}
+		}
+		validatedSolutions.push({ key, dataJson, updatedAt, deletedAt });
+	}
+
 	const currentServerSeq = Number(auth.userRow?.sync_seq ?? 0);
 
 	if (mode === 'replace') {
@@ -307,7 +344,8 @@ export async function onRequestPost(context) {
 			env.DB.prepare('DELETE FROM notes WHERE user_id = ?').bind(userId),
 			env.DB.prepare('DELETE FROM cards WHERE user_id = ?').bind(userId),
 			env.DB.prepare('DELETE FROM revlogs WHERE user_id = ?').bind(userId),
-			env.DB.prepare('DELETE FROM kv WHERE user_id = ?').bind(userId)
+			env.DB.prepare('DELETE FROM kv WHERE user_id = ?').bind(userId),
+			env.DB.prepare('DELETE FROM solutions WHERE user_id = ?').bind(userId)
 		];
 
 		for (const n of validatedNotes) {
@@ -342,6 +380,14 @@ export async function onRequestPost(context) {
 			);
 		}
 
+		for (const s of validatedSolutions) {
+			statements.push(
+				env.DB.prepare(
+					'INSERT INTO solutions (user_id, key, data_json, updated_at, deleted_at, server_seq) VALUES (?, ?, ?, ?, ?, ?)'
+				).bind(userId, s.key, s.dataJson, s.updatedAt, s.deletedAt, nextSeq)
+			);
+		}
+
 		await runBatched(env.DB, statements);
 
 		await captureServerEvent(context, {
@@ -353,6 +399,7 @@ export async function onRequestPost(context) {
 				applied_cards: validatedCards.length,
 				applied_revlogs: validatedRevlogs.length,
 				applied_kv: validatedKv.length,
+				applied_solutions: validatedSolutions.length,
 				delta_notes: 0,
 				delta_cards: 0,
 				delta_revlogs: 0,
@@ -367,20 +414,22 @@ export async function onRequestPost(context) {
 			notes: [],
 			cards: [],
 			revlogs: [],
-			kv: []
+			kv: [],
+			solutions: []
 		});
 	}
 
 	const serverDeltas =
 		since < currentServerSeq
 			? await fetchDeltasSince(env.DB, userId, since)
-			: { notes: [], cards: [], revlogs: [], kv: [] };
+			: { notes: [], cards: [], revlogs: [], kv: [], solutions: [] };
 
 	const hasIncoming =
 		validatedNotes.length > 0 ||
 		validatedCards.length > 0 ||
 		validatedRevlogs.length > 0 ||
-		validatedKv.length > 0;
+		validatedKv.length > 0 ||
+		validatedSolutions.length > 0;
 	if (!hasIncoming) {
 		return jsonResponse({ serverSeq: currentServerSeq, ...serverDeltas });
 	}
@@ -440,6 +489,20 @@ export async function onRequestPost(context) {
 				   updated_at = CASE WHEN excluded.updated_at >= kv.updated_at THEN excluded.updated_at ELSE kv.updated_at END,
 				   server_seq = CASE WHEN excluded.updated_at >= kv.updated_at THEN excluded.server_seq ELSE kv.server_seq END`
 			).bind(userId, item.key, item.dataJson, item.updatedAt, nextSeq)
+		);
+	}
+
+	for (const s of validatedSolutions) {
+		statements.push(
+			env.DB.prepare(
+				`INSERT INTO solutions (user_id, key, data_json, updated_at, deleted_at, server_seq)
+				 VALUES (?, ?, ?, ?, ?, ?)
+				 ON CONFLICT(user_id, key) DO UPDATE SET
+				   data_json = CASE WHEN excluded.updated_at >= solutions.updated_at THEN excluded.data_json ELSE solutions.data_json END,
+				   deleted_at = CASE WHEN excluded.updated_at >= solutions.updated_at THEN excluded.deleted_at ELSE solutions.deleted_at END,
+				   updated_at = CASE WHEN excluded.updated_at >= solutions.updated_at THEN excluded.updated_at ELSE solutions.updated_at END,
+				   server_seq = CASE WHEN excluded.updated_at >= solutions.updated_at THEN excluded.server_seq ELSE solutions.server_seq END`
+			).bind(userId, s.key, s.dataJson, s.updatedAt, s.deletedAt, nextSeq)
 		);
 	}
 

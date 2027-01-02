@@ -1,4 +1,5 @@
 import { identifyUser, resetAnalyticsUser, trackEvent } from '$lib/analytics/posthog';
+import { codeStore } from '$lib/stores/code.svelte';
 import { studyStore } from '$lib/stores/study.svelte';
 import {
 	buildOAuthStartUrl,
@@ -96,6 +97,7 @@ class SyncStore {
 		this.initialized = true;
 
 		studyStore.onMutation(() => this.scheduleSync());
+		codeStore.onMutation(() => this.scheduleSync());
 
 		const authNotice = consumeAuthCallbackQuery();
 		if (authNotice?.status === 'error') {
@@ -424,7 +426,7 @@ class SyncStore {
 			this.lastSyncedAt = res.syncedAt;
 			this.dirty = false;
 			if (res.changed || mode === 'pull') {
-				await studyStore.reload();
+				await Promise.all([studyStore.reload(), codeStore.reload()]);
 				this.revision += 1;
 				this.emitRestoredEvent();
 			}

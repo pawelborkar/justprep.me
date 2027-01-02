@@ -91,12 +91,24 @@ export interface FocusSessionRecord {
 	updatedAt: number;
 }
 
+export interface CodeSolutionRecord {
+	key: string; // `${pKey}:${language}`
+	pKey: string;
+	language: string;
+	title: string;
+	code: string;
+	lastRunStatus?: 'pass' | 'error' | null;
+	createdAt: number;
+	updatedAt: number;
+}
+
 class OsStudyDB extends Dexie {
 	notes!: Table<NoteRecord, string>;
 	cards!: Table<SrsCardRecord, string>;
 	revlogs!: Table<SrsRevlogRecord, number>;
 	kv!: Table<KvRecord, string>;
 	focusSessions!: Table<FocusSessionRecord, string>;
+	solutions!: Table<CodeSolutionRecord, string>;
 
 	constructor() {
 		super('os_pawel_study_v1');
@@ -112,6 +124,14 @@ class OsStudyDB extends Dexie {
 			revlogs: '++id, key, reviewAt',
 			kv: '&key',
 			focusSessions: '&sessionId, topicId, questionKey, taskId, taskKind, completedAt, updatedAt'
+		});
+		this.version(3).stores({
+			notes: '&key, scope, page, updatedAt',
+			cards: '&key, page, category, updatedAt',
+			revlogs: '++id, key, reviewAt',
+			kv: '&key',
+			focusSessions: '&sessionId, topicId, questionKey, taskId, taskKind, completedAt, updatedAt',
+			solutions: '&key, pKey, language, updatedAt'
 		});
 	}
 }

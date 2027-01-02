@@ -1,5 +1,6 @@
 import {
 	getStudyDB,
+	type CodeSolutionRecord,
 	type NoteRecord,
 	type SrsCardRecord,
 	type SrsRevlogRecord
@@ -77,17 +78,27 @@ export interface D1KvDelta {
 	serverSeq?: number;
 }
 
+export interface D1SolutionDelta {
+	key: string;
+	record: CodeSolutionRecord | null;
+	updatedAt: number;
+	deletedAt: number | null;
+	serverSeq?: number;
+}
+
 export interface D1SyncResponse {
 	serverSeq: number;
 	notes: D1NoteDelta[];
 	cards: D1CardDelta[];
 	revlogs: D1RevlogDelta[];
 	kv: D1KvDelta[];
+	solutions?: D1SolutionDelta[];
 }
 
 export interface SyncTombstones {
 	notes: Record<string, number>;
 	cards: Record<string, number>;
+	solutions: Record<string, number>;
 }
 
 export interface DirtyTracker {
@@ -95,6 +106,7 @@ export interface DirtyTracker {
 	cards: string[];
 	revKeys: string[];
 	kv: Record<string, number>;
+	solutions: string[];
 }
 
 export class SyncAuthError extends Error {
@@ -166,7 +178,8 @@ export function loadTombstones(): SyncTombstones {
 	const raw = readJsonStorage<Partial<SyncTombstones>>(D1_TOMBSTONES_KEY, {});
 	return {
 		notes: raw.notes && typeof raw.notes === 'object' ? raw.notes : {},
-		cards: raw.cards && typeof raw.cards === 'object' ? raw.cards : {}
+		cards: raw.cards && typeof raw.cards === 'object' ? raw.cards : {},
+		solutions: raw.solutions && typeof raw.solutions === 'object' ? raw.solutions : {}
 	};
 }
 
@@ -180,7 +193,8 @@ export function loadDirtyTracker(): DirtyTracker {
 		notes: Array.isArray(raw.notes) ? raw.notes : [],
 		cards: Array.isArray(raw.cards) ? raw.cards : [],
 		revKeys: Array.isArray(raw.revKeys) ? raw.revKeys : [],
-		kv: raw.kv && typeof raw.kv === 'object' ? raw.kv : {}
+		kv: raw.kv && typeof raw.kv === 'object' ? raw.kv : {},
+		solutions: Array.isArray(raw.solutions) ? raw.solutions : []
 	};
 }
 
@@ -194,6 +208,7 @@ export function hasPendingD1Changes(): boolean {
 		d.notes.length > 0 ||
 		d.cards.length > 0 ||
 		d.revKeys.length > 0 ||
+		d.solutions.length > 0 ||
 		Object.keys(d.kv).length > 0
 	);
 }
@@ -230,6 +245,20 @@ export function markRevlogAdded(revKey: string): void {
 	const dirty = loadDirtyTracker();
 	if (!dirty.revKeys.includes(revKey)) dirty.revKeys.push(revKey);
 	saveDirtyTracker(dirty);
+}
+
+export function markSolutionChanged(key: string, deletedAt?: number): void {
+	const dirty = loadDirtyTracker();
+	if (!dirty.solutions.includes(key)) dirty.solutions.push(key);
+	saveDirtyTracker(dirty);
+
+	const tombstones = loadTombstones();
+	if (deletedAt) {
+		tombstones.solutions[key] = deletedAt;
+	} else {
+		delete tombstones.solutions[key];
+	}
+	saveTombstones(tombstones);
 }
 
 export function markKvChanged(key: string, updatedAt = Date.now()): void {
@@ -471,6 +500,18 @@ export function resolveCardMerge(
 	return { action: 'noop' };
 }
 
+export function resolveSolutionMerge(
+	localSolution: CodeSolutionRecord | undefined,
+	localDeletedAt: number | undefined,
+	incoming: D1SolutionDelta
+): { action: 'put'; record: CodeSolutionRecord } | { action: 'delete'; deletedAt: number } | { action: 'noop' } {
+	const localTs = Math.max(localSolution?.updatedAt ?? 0, localDeletedAt ?? 0);
+	if (incoming.updatedAt <= localTs) return { action: 'noop' };
+	if (incoming.deletedAt) return { action: 'delete', deletedAt: incoming.deletedAt };
+	if (incoming.record) return { action: 'put', record: incoming.record };
+	return { action: 'noop' };
+}
+
 export async function applyD1Delta(
 	delta: D1SyncResponse,
 	mode: 'merge' | 'replace' = 'merge'
@@ -512,16 +553,26 @@ export async function applyD1Delta(
 				return rest;
 			});
 
-			await db.transaction('rw', db.notes, db.cards, db.revlogs, async () => {
-				await Promise.all([db.notes.clear(), db.cards.clear(), db.revlogs.clear()]);
+			const liveSolutions = (delta.solutions ?? [])
+				.filter((s) => !s.deletedAt && s.record)
+				.map((s) => s.record as CodeSolutionRecord);
+
+			await db.transaction('rw', db.notes, db.cards, db.revlogs, db.solutions, async () => {
+				await Promise.all([
+					db.notes.clear(),
+					db.cards.clear(),
+					db.revlogs.clear(),
+					db.solutions.clear()
+				]);
 				if (liveNotes.length) await db.notes.bulkPut(liveNotes);
 				if (liveCards.length) await db.cards.bulkPut(liveCards);
 				if (strippedRevs.length) await db.revlogs.bulkAdd(strippedRevs);
+				if (liveSolutions.length) await db.solutions.bulkPut(liveSolutions);
 			});
 		}
 
-		saveTombstones({ notes: {}, cards: {} });
-		saveDirtyTracker({ notes: [], cards: [], revKeys: [], kv: {} });
+		saveTombstones({ notes: {}, cards: {}, solutions: {} });
+		saveDirtyTracker({ notes: [], cards: [], revKeys: [], kv: {}, solutions: [] });
 		saveD1SyncSeq(delta.serverSeq);
 		return { changed: true, kvNeedsPush };
 	}
@@ -551,11 +602,13 @@ export async function applyD1Delta(
 		}
 	}
 
-	if (db && (delta.notes.length > 0 || delta.cards.length > 0 || delta.revlogs.length > 0)) {
-		const [localNotes, localCards, localRevlogs] = await Promise.all([
+	const incomingSolutions = delta.solutions ?? [];
+	if (db && (delta.notes.length > 0 || delta.cards.length > 0 || delta.revlogs.length > 0 || incomingSolutions.length > 0)) {
+		const [localNotes, localCards, localRevlogs, localSolutions] = await Promise.all([
 			delta.notes.length ? db.notes.toArray() : Promise.resolve([]),
 			delta.cards.length ? db.cards.toArray() : Promise.resolve([]),
-			delta.revlogs.length ? db.revlogs.toArray() : Promise.resolve([])
+			delta.revlogs.length ? db.revlogs.toArray() : Promise.resolve([]),
+			incomingSolutions.length ? db.solutions.toArray() : Promise.resolve([])
 		]);
 
 		const noteMap = new Map(localNotes.map((n) => [n.key, n]));
@@ -603,19 +656,40 @@ export async function applyD1Delta(
 			}
 		}
 
+		const solutionMap = new Map(localSolutions.map((s) => [s.key, s]));
+		const solutionsToPut: CodeSolutionRecord[] = [];
+		const solutionsToDelete: string[] = [];
+
+		for (const s of incomingSolutions) {
+			const res = resolveSolutionMerge(solutionMap.get(s.key), tombstones.solutions[s.key], s);
+			if (res.action === 'put') {
+				solutionsToPut.push(res.record);
+				delete tombstones.solutions[s.key];
+				changed = true;
+			} else if (res.action === 'delete') {
+				if (solutionMap.has(s.key)) solutionsToDelete.push(s.key);
+				tombstones.solutions[s.key] = res.deletedAt;
+				changed = true;
+			}
+		}
+
 		if (
 			notesToPut.length ||
 			notesToDelete.length ||
 			cardsToPut.length ||
 			cardsToDelete.length ||
-			newRevs.length
+			newRevs.length ||
+			solutionsToPut.length ||
+			solutionsToDelete.length
 		) {
-			await db.transaction('rw', db.notes, db.cards, db.revlogs, async () => {
+			await db.transaction('rw', db.notes, db.cards, db.revlogs, db.solutions, async () => {
 				if (notesToPut.length) await db.notes.bulkPut(notesToPut);
 				if (notesToDelete.length) await db.notes.bulkDelete(notesToDelete);
 				if (cardsToPut.length) await db.cards.bulkPut(cardsToPut);
 				if (cardsToDelete.length) await db.cards.bulkDelete(cardsToDelete);
 				if (newRevs.length) await db.revlogs.bulkAdd(newRevs);
+				if (solutionsToPut.length) await db.solutions.bulkPut(solutionsToPut);
+				if (solutionsToDelete.length) await db.solutions.bulkDelete(solutionsToDelete);
 			});
 		}
 
@@ -631,6 +705,7 @@ async function buildSyncPayload(fullSnapshot: boolean): Promise<{
 	cards: D1CardDelta[];
 	revlogs: D1RevlogDelta[];
 	kv: D1KvDelta[];
+	solutions: D1SolutionDelta[];
 }> {
 	const db = getStudyDB();
 	const tombstones = loadTombstones();
@@ -664,6 +739,20 @@ async function buildSyncPayload(fullSnapshot: boolean): Promise<{
 			}
 		}
 
+		const snapSolutions = snap.solutions ?? [];
+		const solutions: D1SolutionDelta[] = snapSolutions.map((s) => ({
+			key: s.key,
+			record: s,
+			updatedAt: s.updatedAt,
+			deletedAt: null
+		}));
+		const liveSolutionKeys = new Set(snapSolutions.map((s) => s.key));
+		for (const [k, deletedAt] of Object.entries(tombstones.solutions)) {
+			if (!liveSolutionKeys.has(k)) {
+				solutions.push({ key: k, record: null, updatedAt: deletedAt, deletedAt });
+			}
+		}
+
 		const revlogs: D1RevlogDelta[] = snap.revlogs.map((r) => ({
 			revKey: `${r.key}:${r.reviewAt}`,
 			record: r,
@@ -677,12 +766,13 @@ async function buildSyncPayload(fullSnapshot: boolean): Promise<{
 			updatedAt: dirty.kv[key] ?? now
 		}));
 
-		return { notes, cards, revlogs, kv };
+		return { notes, cards, revlogs, kv, solutions };
 	}
 
 	const notes: D1NoteDelta[] = [];
 	const cards: D1CardDelta[] = [];
 	const revlogs: D1RevlogDelta[] = [];
+	const solutions: D1SolutionDelta[] = [];
 
 	if (db) {
 		if (dirty.notes.length) {
@@ -723,6 +813,20 @@ async function buildSyncPayload(fullSnapshot: boolean): Promise<{
 				}
 			}
 		}
+
+		if (dirty.solutions.length) {
+			const foundSolutions = await db.solutions.bulkGet(dirty.solutions);
+			for (let i = 0; i < dirty.solutions.length; i += 1) {
+				const key = dirty.solutions[i];
+				const rec = foundSolutions[i];
+				if (rec) {
+					solutions.push({ key, record: rec, updatedAt: rec.updatedAt, deletedAt: null });
+				} else {
+					const deletedAt = tombstones.solutions[key] ?? Date.now();
+					solutions.push({ key, record: null, updatedAt: deletedAt, deletedAt });
+				}
+			}
+		}
 	}
 
 	const ls = readLocalStorageSnapshot();
@@ -733,7 +837,7 @@ async function buildSyncPayload(fullSnapshot: boolean): Promise<{
 		}
 	}
 
-	return { notes, cards, revlogs, kv };
+	return { notes, cards, revlogs, kv, solutions };
 }
 
 export async function syncWithD1(
@@ -823,7 +927,8 @@ export async function syncWithD1(
 		notes: [],
 		cards: [],
 		revKeys: [],
-		kv: applied.kvNeedsPush
+		kv: applied.kvNeedsPush,
+		solutions: []
 	});
 
 	// If a concurrent checklist merge modified a kv value, push that merged union right back
@@ -839,13 +944,14 @@ export async function syncWithD1(
 					notes: [],
 					cards: [],
 					revlogs: [],
+					solutions: [],
 					kv: followUp.kv
 				})
 			});
 			if (followRes.ok) {
 				const followData = (await followRes.json()) as D1SyncResponse;
 				saveD1SyncSeq(followData.serverSeq);
-				saveDirtyTracker({ notes: [], cards: [], revKeys: [], kv: {} });
+				saveDirtyTracker({ notes: [], cards: [], revKeys: [], kv: {}, solutions: [] });
 			}
 		}
 	}

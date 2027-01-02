@@ -29,6 +29,7 @@ export async function onRequestPost({ request, env }) {
 			env.DB.prepare('DELETE FROM cards WHERE user_id = ?').bind(userId),
 			env.DB.prepare('DELETE FROM revlogs WHERE user_id = ?').bind(userId),
 			env.DB.prepare('DELETE FROM kv WHERE user_id = ?').bind(userId),
+			env.DB.prepare('DELETE FROM solutions WHERE user_id = ?').bind(userId),
 			env.DB.prepare('DELETE FROM accountability_profiles WHERE user_id = ?').bind(userId),
 			env.DB.prepare('DELETE FROM study_pact_members WHERE user_id = ?').bind(userId),
 			env.DB.prepare('DELETE FROM notion_note_links WHERE user_id = ?').bind(userId),
